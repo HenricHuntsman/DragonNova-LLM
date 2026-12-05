@@ -56,6 +56,13 @@ Run it: `00-engine/spike-sm120/run-layers.sh`
 | Q8_0 block matmul (per-32 scales) | q8block.ptx | PASS 1e-05 |
 | RMSNorm | layers.ptx | PASS 5e-07 |
 | argmax | layers.ptx | PASS exact |
+| RoPE (split-half) | mlp.ptx | PASS 2.7e-07 |
+| SwiGLU | mlp.ptx | PASS 3e-04 |
+
+### Gotchas learned (add to these as we go)
+- Global thread id = `ctaid.x*ntid.x + tid.x` (blocks >1 need it).
+- Float array address = base + i*4 (use a dedicated offset reg; never reuse a base).
+- ptxas-blackwell: avoid combined 32-bit loop index; `mov.f32` needs `0.0`; use `mul.lo.u32`.
 
 ### Porting gotcha found (important)
 `ptxas-blackwell` miscompiled a loop that used a **combined 32-bit index**

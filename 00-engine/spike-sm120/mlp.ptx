@@ -1,0 +1,114 @@
+// mlp.ptx — RoPE (split-half) and SwiGLU kernels for SM120.
+// rope  : per pair i in [0,half): X[i],X[i+half] rotated by (cos[i],sin[i]).
+// swiglu: Y[i] = (g*sigmoid(g)) * u,  sigmoid(x)=0.5+0.5*tanh(0.5x).
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry rope(
+    .param .u64 X,     // f32 [2*half], updated in place
+    .param .u64 C,     // f32 cos [half]
+    .param .u64 S,     // f32 sin [half]
+    .param .u32 half
+)
+{
+    .reg .u64 %x, %c, %s, %addr, %off;
+    .reg .u32 %i, %half, %t;
+    .reg .f32 %a, %b, %cv, %sv, %na, %nb, %t2;
+    .reg .pred %p;
+
+    ld.param.u64 %x, [X];
+    ld.param.u64 %c, [C];
+    ld.param.u64 %s, [S];
+    ld.param.u32 %half, [half];
+
+    mov.u32 %i, %tid.x;
+    setp.ge.u32 %p, %i, %half;
+    @%p bra DONE;
+
+    // off = i*4
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    // a = X[i]
+    add.u64 %addr, %x, %off;
+    ld.global.f32 %a, [%addr];
+    // b = X[i+half]
+    add.u32 %t, %i, %half;
+    cvt.u64.u32 %addr, %t;
+    add.u64 %addr, %addr, %addr;
+    add.u64 %addr, %addr, %addr;
+    add.u64 %addr, %x, %addr;
+    ld.global.f32 %b, [%addr];
+    // cv = C[i], sv = S[i]
+    add.u64 %addr, %c, %off;
+    ld.global.f32 %cv, [%addr];
+    add.u64 %addr, %s, %off;
+    ld.global.f32 %sv, [%addr];
+    // na = a*cv - b*sv ; nb = a*sv + b*cv
+    mul.f32 %na, %a, %cv;
+    mul.f32 %t2, %b, %sv;
+    sub.f32 %na, %na, %t2;
+    mul.f32 %nb, %a, %sv;
+    mul.f32 %t2, %b, %cv;
+    add.f32 %nb, %nb, %t2;
+    // store back
+    add.u64 %addr, %x, %off;
+    st.global.f32 [%addr], %na;
+    add.u32 %t, %i, %half;
+    cvt.u64.u32 %addr, %t;
+    add.u64 %addr, %addr, %addr;
+    add.u64 %addr, %addr, %addr;
+    add.u64 %addr, %x, %addr;
+    st.global.f32 [%addr], %nb;
+DONE:
+    ret;
+}
+
+.visible .entry swiglu(
+    .param .u64 G,     // f32 gate [N]
+    .param .u64 U,     // f32 up   [N]
+    .param .u64 Y,     // f32 out  [N]
+    .param .u32 N
+)
+{
+    .reg .u64 %g, %u, %y, %addr, %off;
+    .reg .u32 %i, %N, %bi, %nt;
+    .reg .f32 %gv, %uv, %sig, %silu, %hv, %t;
+    .reg .pred %p;
+
+    ld.param.u64 %g, [G];
+    ld.param.u64 %u, [U];
+    ld.param.u64 %y, [Y];
+    ld.param.u32 %N, [N];
+
+    mov.u32 %i, %tid.x;
+    mov.u32 %bi, %ctaid.x;
+    mov.u32 %nt, %ntid.x;
+    mad.lo.u32 %i, %bi, %nt, %i;
+    setp.ge.u32 %p, %i, %N;
+    @%p bra DONE;
+
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %g, %off;
+    ld.global.f32 %gv, [%addr];
+    add.u64 %addr, %u, %off;
+    ld.global.f32 %uv, [%addr];
+    // sig = 1/(1+exp(-g)) = 1/(1+2^(-g*log2e))
+    mov.f32 %t, -1.4426950408889634;
+    mul.f32 %hv, %gv, %t;
+    ex2.approx.f32 %hv, %hv;
+    mov.f32 %t, 1.0;
+    add.f32 %hv, %hv, %t;
+    mov.f32 %t, 1.0;
+    div.rn.f32 %sig, %t, %hv;
+    // silu = g*sig ; y = silu*u
+    mul.f32 %silu, %gv, %sig;
+    mul.f32 %silu, %silu, %uv;
+    add.u64 %addr, %y, %off;
+    st.global.f32 [%addr], %silu;
+DONE:
+    ret;
+}
