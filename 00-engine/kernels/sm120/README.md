@@ -1,0 +1,59 @@
+# kernels/sm120/ — Blackwell (SM120) kernel pack — SEED
+
+**Status: first native kernel VERIFIED on real hardware (RTX 5060 Ti, GB206,
+compute 12.0).** This is the start of the SM120 pack. No full LLM yet — just the
+M0 acceptance kernel plus the first verified ISA notes.
+
+## Verified on this machine (2026-12-06)
+- GPU: NVIDIA GeForce RTX 5060 Ti, GB206, PCI `10de:2d04`, compute 12.0, 16 GB.
+- Driver: 595.104.02. Host: Pop!_OS 26.04.
+- Toolchain used: Triton-bundled `ptxas-blackwell` (2026) + `cuobjdump` (2025).
+  (`nvdisasm` 2025 predates SM120 decode — use `cuobjdump -sass`.)
+
+## M0 acceptance test — PASS
+`spike-sm120/` compiles `smoke.ptx` → `smoke.cubin` (sm_120) and launches it via
+the stock libcuda driver API. Result on real hardware:
+```
+GPU     : NVIDIA GeForce RTX 5060 Ti
+Compute : 12.0 (SM120)
+check   : out[tid] == tid*3 + 1000 -> PASS (256/256)
+```
+Run it: `00-engine/spike-sm120/run.sh`
+
+## First verified SM120 SASS (smoke kernel)
+```
+Function : smoke
+.headerflags @"EF_CUDA_SM120 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM120)"
+/*0000*/ LDC R1, c[0x0][0x37c]
+/*0010*/ S2R R7, SR_TID.X
+/*0020*/ LDC R0, c[0x0][0x388]
+/*0030*/ LDCU.64 UR4, c[0x0][0x358]      ; <-- uniform register (Blackwell)
+/*0040*/ LDC.64 R2, c[0x0][0x380]
+/*0050*/ IMAD R5, R7, 0x3, R0
+/*0060*/ IMAD.WIDE.U32 R2, R7, 0x4, R2
+/*0070*/ STG.E desc[UR4][R2.64], R5      ; <-- descriptor-based store
+/*0080*/ EXIT
+```
+
+## Key SM120 deltas vs SM86 (seed catalogue — to be extended)
+1. **Uniform datapath**: `UR` registers (e.g. `LDCU.64 UR4, ...`) hold
+   per-CTA-uniform values; used for descriptors.
+2. **Descriptor-based memory ops**: `STG.E desc[URn][R..]` — global address is a
+   descriptor fetched into a uniform register, not a plain 64-bit register.
+3. `S2R R7, SR_TID.X` / `LDC` / `IMAD` / `IMAD.WIDE.U32` / `EXIT` / `BRA` are
+   unchanged in spirit from SM86 (same 128-bit encoding family, new opcodes for
+   the uniform/descriptor forms).
+4. PTX needs `.version 8.7` + `.target sm_120` for `ptxas-blackwell`.
+
+## Still missing (next levels)
+- Full decode kernel set: `k_embed`, `k_rmsnorm`, `k_gemv_q4k`, `k_gemv_q8`,
+  `k_rope`, `k_attn`, `k_swiglu`, `k_argmax`.
+- Extend `tools/sass-toolchain/isa.py` with SM120 opcodes (UR, desc forms).
+- Linux NVRM channel/QMD path for SM120 (compute class, QMD v05_00) so the
+  engine can submit its own SASS without PTX.
+- Bare-metal GSP-FMC boot (Level 9).
+
+## How this maps to the roadmap
+- Level 3 (toolchain + instruction catalogue): **started** (this file).
+- Level 5 (native GPU compute kernel): **M0 done** (smoke).
+- Levels 4/6/7 (DMA, quant matmul, GGUF): pending.

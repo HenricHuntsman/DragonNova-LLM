@@ -18,3 +18,7 @@ checkpoints/
 .venv/
 __pycache__/
 *.log
+
+# SM120 spike build artifacts (keep .ptx/.c/.sass sources)
+*.cubin
+00-engine/spike-sm120/smoke_host
