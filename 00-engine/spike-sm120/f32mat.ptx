@@ -1,0 +1,81 @@
+// f32mat.ptx — general f32 matmul C[M*N] = A[M*K] * B[K*N] on SM120.
+// One thread per output element (m,n); row-major.
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry f32mat(
+    .param .u64 A,   // f32 [M*K]
+    .param .u64 B,   // f32 [K*N]
+    .param .u64 C,   // f32 [M*N]
+    .param .u32 M,
+    .param .u32 N,
+    .param .u32 K
+)
+{
+    .reg .u64 %a, %b, %c, %addr, %off;
+    .reg .u32 %M, %N, %K, %idx, %m, %n, %k, %t, %total;
+    .reg .f32 %acc, %av, %bv;
+    .reg .pred %p;
+
+    ld.param.u64 %a, [A];
+    ld.param.u64 %b, [B];
+    ld.param.u64 %c, [C];
+    ld.param.u32 %M, [M];
+    ld.param.u32 %N, [N];
+    ld.param.u32 %K, [K];
+
+    // global thread id: idx = ctaid*ntid + tid
+    mov.u32 %t, %ctaid.x;
+    mov.u32 %idx, %ntid.x;
+    mul.lo.u32 %idx, %t, %idx;
+    mov.u32 %t, %tid.x;
+    add.u32 %idx, %idx, %t;
+
+    mul.lo.u32 %total, %M, %N;
+    setp.ge.u32 %p, %idx, %total;
+    @%p bra DONE;
+
+    div.u32 %m, %idx, %N;
+    mul.lo.u32 %t, %m, %N;
+    sub.u32 %n, %idx, %t;   // n = idx % N
+
+    mov.f32 %acc, 0.0;
+    mov.u32 %k, 0;
+LOOP:
+    setp.ge.u32 %p, %k, %K;
+    @%p bra LOOP_END;
+    // A[m*K + k]
+    mul.lo.u32 %t, %m, %K;
+    add.u32 %t, %t, %k;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %a, %off;
+    ld.global.f32 %av, [%addr];
+    // B[k*N + n]
+    mul.lo.u32 %t, %k, %N;
+    add.u32 %t, %t, %n;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %b, %off;
+    ld.global.f32 %bv, [%addr];
+    .reg .f32 %prod;
+    mov.f32 %prod, %av;
+    mul.f32 %prod, %prod, %bv;
+    add.f32 %acc, %acc, %prod;
+    add.u32 %k, %k, 1;
+    bra LOOP;
+LOOP_END:
+    // C[m*N + n]
+    mul.lo.u32 %t, %m, %N;
+    add.u32 %t, %t, %n;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %c, %off;
+    st.global.f32 [%addr], %acc;
+DONE:
+    ret;
+}
