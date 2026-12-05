@@ -20,6 +20,23 @@ check   : out[tid] == tid*3 + 1000 -> PASS (256/256)
 ```
 Run it: `00-engine/spike-sm120/run.sh`
 
+## Level 6 — Q8_0 int8 matmul — PASS (differential vs CPU)
+`spike-sm120/matmul_q8.ptx` computes `C[m] = S[m] * sum_k W[m][k]*X[k]` (int8
+weights/activations, int32 accumulate, per-row float scale — the engine's Q8_0
+scheme). Verified against a CPU reference on real hardware:
+```
+problem : M=64 K=256  Q8_0 int8 matmul
+check   : max_rel_err=0.000e+00 zeros=0/64 -> PASS
+```
+Run it: `00-engine/spike-sm120/run-matmul.sh`
+
+### Porting gotcha found (important)
+`ptxas-blackwell` miscompiled a loop that used a **combined 32-bit index**
+(`mad.lo.u32 idx, m, K, k` then `cvt.u64`). Symptom: only even lanes produced
+correct/zero output. Fix: keep the row base and the loop offset as **separate
+64-bit** values (`mul.wide.u32 row, m, K` + `cvt.u64.u32 off, k` + two `add.u64`).
+The unrolled reference `dot4.ptx` and the fixed loop both pass exactly.
+
 ## First verified SM120 SASS (smoke kernel)
 ```
 Function : smoke
@@ -56,4 +73,5 @@ Function : smoke
 ## How this maps to the roadmap
 - Level 3 (toolchain + instruction catalogue): **started** (this file).
 - Level 5 (native GPU compute kernel): **M0 done** (smoke).
-- Levels 4/6/7 (DMA, quant matmul, GGUF): pending.
+- Level 6 (quantised matrix operations): **done** (Q8_0 matmul, exact vs CPU).
+- Levels 4/7 (NVRM channel/DMA, GGUF): pending.

@@ -1,0 +1,62 @@
+// matmul_q8.ptx — Q8_0-style int8 matmul on Blackwell SM120.
+// C[m] = S[m] * sum_k W[m][k] * X[k]   (W,X int8; S,C float; block size K)
+// One thread per output row m. This mirrors the engine's Q8_0 accumulation
+// (int32 dot product, then a per-row float scale), the core of the CPU kernel.
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry q8mat(
+    .param .u64 W,
+    .param .u64 X,
+    .param .u64 S,
+    .param .u64 C,
+    .param .u32 M,
+    .param .u32 K
+)
+{
+    .reg .u64 %w, %x, %s, %c;
+    .reg .u32 %m, %k, %M, %K;
+    .reg .s32 %acc, %wv, %xv;
+    .reg .f32 %sc, %res;
+    .reg .b64 %addr, %off, %row;
+    .reg .pred %p;
+
+    ld.param.u64 %w, [W];
+    ld.param.u64 %x, [X];
+    ld.param.u64 %s, [S];
+    ld.param.u64 %c, [C];
+    ld.param.u32 %M, [M];
+    ld.param.u32 %K, [K];
+
+    mov.u32  %m, %tid.x;
+    setp.ge.u32 %p, %m, %M;
+    @%p bra DONE;
+
+    mov.s32  %acc, 0;
+    mov.u32  %k, 0;
+    mul.wide.u32 %row, %m, %K;
+LOOP:
+    setp.ge.u32 %p, %k, %K;
+    @%p bra LOOP_END;
+    cvt.u64.u32 %off, %k;
+    add.u64  %addr, %w, %row;
+    add.u64  %addr, %addr, %off;
+    ld.global.s8 %wv, [%addr];
+    add.u64  %addr, %x, %off;
+    ld.global.s8 %xv, [%addr];
+    mad.lo.s32 %acc, %wv, %xv, %acc;
+    add.u32  %k, %k, 1;
+    bra      LOOP;
+LOOP_END:
+    mul.wide.u32 %off, %m, 4;
+    add.u64  %addr, %s, %off;
+    ld.global.f32 %sc, [%addr];
+    cvt.rn.f32.s32 %res, %acc;
+    mul.f32  %res, %res, %sc;
+    mul.wide.u32 %off, %m, 4;
+    add.u64  %addr, %c, %off;
+    st.global.f32 [%addr], %res;
+DONE:
+    ret;
+}

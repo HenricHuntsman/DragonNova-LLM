@@ -1,0 +1,57 @@
+// dot4.ptx — unrolled Q8_0 dot product (K=4), no loop. Isolates loop vs launch.
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry dot4(
+    .param .u64 W,
+    .param .u64 X,
+    .param .u64 S,
+    .param .u64 C,
+    .param .u32 M,
+    .param .u32 K
+)
+{
+    .reg .u64 %w, %x, %s, %c;
+    .reg .u32 %m, %M, %K;
+    .reg .s32 %acc, %a0, %a1, %a2, %a3, %x0, %x1, %x2, %x3;
+    .reg .f32 %sc, %res;
+    .reg .b64 %addr, %off;
+    .reg .pred %p;
+
+    ld.param.u64 %w, [W];
+    ld.param.u64 %x, [X];
+    ld.param.u64 %s, [S];
+    ld.param.u64 %c, [C];
+    ld.param.u32 %M, [M];
+    ld.param.u32 %K, [K];
+
+    mov.u32 %m, %tid.x;
+    setp.ge.u32 %p, %m, %M;
+    @%p bra DONE;
+
+    mul.wide.u32 %off, %m, %K;
+    add.u64 %addr, %w, %off;
+    ld.global.s8 %a0, [%addr+0];
+    ld.global.s8 %a1, [%addr+1];
+    ld.global.s8 %a2, [%addr+2];
+    ld.global.s8 %a3, [%addr+3];
+    ld.global.s8 %x0, [%x+0];
+    ld.global.s8 %x1, [%x+1];
+    ld.global.s8 %x2, [%x+2];
+    ld.global.s8 %x3, [%x+3];
+
+    mad.lo.s32 %acc, %a0, %x0, 0;
+    mad.lo.s32 %acc, %a1, %x1, %acc;
+    mad.lo.s32 %acc, %a2, %x2, %acc;
+    mad.lo.s32 %acc, %a3, %x3, %acc;
+
+    mul.wide.u32 %off, %m, 4;
+    add.u64 %addr, %s, %off;  ld.global.f32 %sc, [%addr];
+    cvt.rn.f32.s32 %res, %acc;
+    mul.f32 %res, %res, %sc;
+    mul.wide.u32 %off, %m, 4;
+    add.u64 %addr, %c, %off;  st.global.f32 [%addr], %res;
+DONE:
+    ret;
+}
