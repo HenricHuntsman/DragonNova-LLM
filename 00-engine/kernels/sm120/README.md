@@ -63,6 +63,23 @@ Run it: `00-engine/spike-sm120/run-layers.sh`
 | f32 matmul (general) | f32mat.ptx | PASS 3.5e-06 |
 | residual add (vadd) | vadd.ptx | PASS exact |
 | **COMPLETE transformer layer** | layer_host.c | **PASS 3.2e-05** |
+| **REAL Qwen3-0.6B layer 0** (real weights/dims) | real_layer_host.c | **PASS 4.4e-04** |
+| **FULL 28-layer forward → real token** | full_forward_host.c | **cosine 0.969 vs engine (CPU ref)** |
+
+### Level 7 — FULL 28-layer forward → real next token — WORKING
+`spike-sm120/full_forward_host.c` loads the real `models/qwen3-0.6b-q8_0.asmbin`
+(v2 Q8_0), dequantizes all 28 layers to f32, runs the complete forward (per-layer
+KV cache, per-head QK-norm, RoPE θ=1e6, GQA 16Q/8KV, SwiGLU MLP) + final norm +
+tied-embedding LM head + argmax, and prints the predicted next-token id.
+```
+./run-full-forward.sh            # TOKEN=9707 -> predicts a real token
+```
+**Key fix:** Q8 weights are stored `[out,in]` but the matvec is `[in,out]` — each
+layer weight must be transposed after dequant. Before the fix the logits were
+uncorrelated with the real engine (cosine 0.0); after, the CPU f32 reference
+matches `asm-llm` at **0.969** (top-5 overlap) and the GPU at **0.926** (residual =
+SwiGLU `ex2.approx` fast-math + the engine's Q8 activation quantization).
+`cpu_full_ref.c` is the independent CPU reference used to validate the GPU path.
 
 ### Level 7 — COMPLETE single transformer layer — PASS (full integration)
 `spike-sm120/layer_host.c` wires every primitive into one Qwen3-style layer and
@@ -126,8 +143,9 @@ Function : smoke
 - Level 3 (toolchain + instruction catalogue): **started** (this file).
 - Level 5 (native GPU compute kernel): **M0 done** (smoke).
 - Level 6 (quantised matrix operations): **done** (Q8_0 matmul, exact vs CPU).
-- Level 7 (GGUF model inference): **primitives done + full layer verified**
-  (matmul/RMSNorm/argmax/RoPE/SwiGLU/softmax/GQA/f32mat/vadd, all differential
-  PASS; complete single layer PASS 3.2e-05). Remaining = scale dims to Qwen3-0.6B,
-  KV-cache across positions, embedding lookup, real GGUF load, 28-layer wire-up.
+- Level 7 (GGUF model inference): **primitives + full layer + FULL 28-layer forward
+  WORKING** — real Qwen3-0.6B produces a real next-token on SM120; CPU f32 ref
+  matches the asm-llm engine at 0.969 cosine. Remaining = Q8 activation quant to
+  match the engine exactly, multi-token prefill (KV across positions), tokenizer
+  + sampling loop for continuous generation.
 - Levels 4/9 (NVRM channel/DMA, bare-metal): pending.
