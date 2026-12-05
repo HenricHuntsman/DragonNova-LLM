@@ -361,3 +361,46 @@ dragonnova-run: $(TARGET)
 dragonnova-os-run: $(OS_ELF)
 	qemu-system-x86_64 -enable-kvm -cpu host -m $(RAM) -smp $(SMP) \
 		-kernel $(OS_ELF) -initrd "$(MODEL)" -append '' -nographic
+
+# ============================================================================
+# Master targets: help / doctor / cpu / gpu-legacy
+# ============================================================================
+.DEFAULT_GOAL := help
+
+.PHONY: help doctor cpu gpu-legacy
+
+help:
+	@echo "DragonNova-LLM — pure x86-64 assembly LLM engine (CPU-first fork of llm.asm)"
+	@echo
+	@echo "Layout:  shared/ (engine)  01 (cpu cli)  02 (bare-metal os)  03 (trainer)"
+	@echo "         dragonnova/ (config+theme)  docs/ (teach)  00-engine/ (GPU, legacy)"
+	@echo
+	@echo "CPU targets:"
+	@echo "  make all              build asm-llm + os + trainer"
+	@echo "  make dragonnova       build + banner"
+	@echo "  make dragonnova-run   run CPU inference (MODEL=, THREADS=, NTOK=)"
+	@echo "  make dragonnova-os-run boot bare-metal OS in QEMU"
+	@echo "  make dragonnova-fetch download+export Qwen3-0.6B"
+	@echo "  make test-q4          Q4 matmul vs NumPy"
+	@echo "  make check-all        build + verify all phases"
+	@echo
+	@echo "GPU (needs Ampere/Ada; NOT our SM120): make -C 00-engine TARGET=nvidia-ga10x"
+	@echo "Docs: docs/ARCHITECTURE.md (start here), docs/cpu.md, docs/os.md, docs/gpu.md"
+
+doctor:
+	@echo "== DragonNova-LLM toolchain check =="
+	@for t in nasm ld objcopy qemu-system-x86_64 python3; do \
+	  if command -v $$t >/dev/null 2>&1; then echo "  ok   $$t -> $$(command -v $$t)"; \
+	  else echo "  MISS $$t"; fi; done
+	@python3 -c "import numpy" 2>/dev/null && echo "  ok   python3-numpy" || echo "  MISS python3-numpy (needed for test-q4)"
+	@nasm -v 2>/dev/null || true
+	@echo "== GPU =="
+	@if command -v nvidia-smi >/dev/null 2>&1; then \
+	  nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader; \
+	  echo "  (SM120/Blackwell is NOT supported by 00-engine; use CPU targets)"; \
+	else echo "  no nvidia-smi"; fi
+
+cpu: all
+gpu-legacy:
+	@echo "GPU engine is legacy here (SM120 unsupported). See docs/gpu.md."
+	@echo "On Ampere/Ada: make -C 00-engine TARGET=nvidia-ga10x"

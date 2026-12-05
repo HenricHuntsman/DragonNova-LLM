@@ -2,6 +2,10 @@
 
 **A pure x86-64 assembly LLM engine — DragonNova's own fork of `llm.asm`.**
 
+> New here? Read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (full coding
+> walkthrough) and **[PROJECT.md](PROJECT.md)** (layout). Module docs:
+> [cpu](docs/cpu.md) · [os](docs/os.md) · [gpu](docs/gpu.md).
+
 This is a rebranded, CPU-first derivative of [alesha-pro/llm.asm](https://github.com/alesha-pro/llm.asm)
 (kept the MIT license and the original author's credit). The goal of this fork is to
 build and run **on our own hardware** (Ryzen 5 5600XT + RTX 5060 Ti / Blackwell) and to
