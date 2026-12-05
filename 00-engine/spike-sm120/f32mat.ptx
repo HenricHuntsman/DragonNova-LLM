@@ -15,7 +15,8 @@
 {
     .reg .u64 %a, %b, %c, %addr, %off;
     .reg .u32 %M, %N, %K, %idx, %m, %n, %k, %t, %total;
-    .reg .f32 %acc, %av, %bv;
+    .reg .f32 %av, %bv, %acc;
+    .reg .f64 %accd, %prodd;
     .reg .pred %p;
 
     ld.param.u64 %a, [A];
@@ -40,7 +41,7 @@
     mul.lo.u32 %t, %m, %N;
     sub.u32 %n, %idx, %t;   // n = idx % N
 
-    mov.f32 %acc, 0.0;
+    mov.f64 %accd, 0.0;
     mov.u32 %k, 0;
 LOOP:
     setp.ge.u32 %p, %k, %K;
@@ -64,7 +65,8 @@ LOOP:
     .reg .f32 %prod;
     mov.f32 %prod, %av;
     mul.f32 %prod, %prod, %bv;
-    add.f32 %acc, %acc, %prod;
+    cvt.f64.f32 %prodd, %prod;
+    add.f64 %accd, %accd, %prodd;
     add.u32 %k, %k, 1;
     bra LOOP;
 LOOP_END:
@@ -75,6 +77,7 @@ LOOP_END:
     add.u64 %off, %off, %off;
     add.u64 %off, %off, %off;
     add.u64 %addr, %c, %off;
+    cvt.rn.f32.f64 %acc, %accd;
     st.global.f32 [%addr], %acc;
 DONE:
     ret;

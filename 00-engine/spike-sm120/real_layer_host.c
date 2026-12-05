@@ -25,6 +25,7 @@ static float EPS, THETA;
 static void rd_f32(FILE*f,uint64_t off,float*buf,int n){ fseeko(f,off,SEEK_SET); fread(buf,4,n,f); }
 
 // dequantize a Q8_0 matrix [M rows, K cols] at file offset off -> f32 [M*K]
+static float* tr(float*w,int M,int K){ float*t=malloc((size_t)M*K*4); for(int i=0;i<M;i++)for(int j=0;j<K;j++)t[(size_t)j*M+i]=w[(size_t)i*K+j]; return t; }
 static float* deq_q8(FILE*f,uint64_t off,int M,int K){
     int nb=K/32, stride=K+nb*2;
     float*out=malloc((size_t)M*K*4);
@@ -76,9 +77,9 @@ int main(int argc,char**argv){
 
     float *Win=malloc(DIM*4),*Wqn=malloc(HD*4),*Wkn=malloc(HD*4),*Wpn=malloc(DIM*4);
     rd_f32(f,o_in,Win,DIM);rd_f32(f,o_qn,Wqn,HD);rd_f32(f,o_kn,Wkn,HD);rd_f32(f,o_pn,Wpn,DIM);
-    float *Wq=deq_q8(f,o_q,QDIM,DIM), *Wk=deq_q8(f,o_k,KVDIM,DIM), *Wv=deq_q8(f,o_v,KVDIM,DIM);
-    float *Wo=deq_q8(f,o_o,DIM,QDIM);
-    float *Wg=deq_q8(f,o_g,HID,DIM), *Wu=deq_q8(f,o_u,HID,DIM), *Wd=deq_q8(f,o_d,DIM,HID);
+    float *Wq=tr(deq_q8(f,o_q,QDIM,DIM),QDIM,DIM), *Wk=tr(deq_q8(f,o_k,KVDIM,DIM),KVDIM,DIM), *Wv=tr(deq_q8(f,o_v,KVDIM,DIM),KVDIM,DIM);
+    float *Wo=tr(deq_q8(f,o_o,DIM,QDIM),DIM,QDIM);
+    float *Wg=tr(deq_q8(f,o_g,HID,DIM),HID,DIM), *Wu=tr(deq_q8(f,o_u,HID,DIM),HID,DIM), *Wd=tr(deq_q8(f,o_d,DIM,HID),DIM,HID);
     // input = embedding row 0 (real)
     float *x0=malloc(DIM*4); { float*emb=deq_q8(f,OFF_EMB,1,DIM); memcpy(x0,emb,DIM*4); free(emb); }
     fclose(f);

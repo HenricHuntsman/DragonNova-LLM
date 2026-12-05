@@ -15,7 +15,8 @@
 {
     .reg .u64 %x, %w, %y, %addr, %off;
     .reg .u32 %i, %N;
-    .reg .f32 %xi, %wi, %sum, %mean, %rstd, %yi, %t, %one, %eps;
+    .reg .f32 %xi, %wi, %rstd, %yi, %t, %one, %eps, %mean;
+    .reg .f64 %sum, %tmpd;
     .reg .pred %p;
 
     ld.param.u64 %x, [X];
@@ -24,7 +25,7 @@
     ld.param.u32 %N, [N];
     ld.param.f32 %eps, [eps];
 
-    mov.f32 %sum, 0.0;
+    mov.f64 %sum, 0.0;
     mov.u32 %i, 0;
 SUM:
     setp.ge.u32 %p, %i, %N;
@@ -35,12 +36,15 @@ SUM:
     add.u64 %addr, %x, %off;
     ld.global.f32 %xi, [%addr];
     mul.f32 %t, %xi, %xi;
-    add.f32 %sum, %sum, %t;
+    cvt.f64.f32 %tmpd, %t;
+    add.f64 %sum, %sum, %tmpd;
     add.u32 %i, %i, 1;
     bra SUM;
 SUM_END:
     cvt.rn.f32.u32 %mean, %N;
-    div.rn.f32 %mean, %sum, %mean;
+    cvt.f64.f32 %tmpd, %mean;
+    div.rn.f64 %sum, %sum, %tmpd;
+    cvt.rn.f32.f64 %mean, %sum;
     add.f32 %mean, %mean, %eps;
     sqrt.rn.f32 %rstd, %mean;
     mov.f32 %one, 1.0;
