@@ -59,6 +59,23 @@ Run it: `00-engine/spike-sm120/run-layers.sh`
 | RoPE (split-half) | mlp.ptx | PASS 2.7e-07 |
 | SwiGLU | mlp.ptx | PASS 3e-04 |
 | softmax | attn.ptx | PASS 8.4e-07 |
+| GQA attention (grouped) | gqa.ptx | PASS 7.8e-05 |
+| f32 matmul (general) | f32mat.ptx | PASS 3.5e-06 |
+| residual add (vadd) | vadd.ptx | PASS exact |
+| **COMPLETE transformer layer** | layer_host.c | **PASS 3.2e-05** |
+
+### Level 7 — COMPLETE single transformer layer — PASS (full integration)
+`spike-sm120/layer_host.c` wires every primitive into one Qwen3-style layer and
+verifies the final hidden state against a CPU reference on real hardware:
+```
+rmsnorm -> f32mat(QKV) -> rope -> gqa -> f32mat(O) -> vadd
+        -> rmsnorm -> f32mat(gate/up) -> swiglu -> f32mat(down) -> vadd
+LAYER   : max_rel_err=3.157e-05 -> PASS   (HID=16 QH=4 KVH=2 HD=4 FF=32 S=8)
+```
+Run it: `00-engine/spike-sm120/run-layer.sh` (needs layers/f32mat/mlp/gqa/vadd cubins).
+This proves the entire per-layer compute path is correct on SM120; the remaining
+work to a real token is scaling dims to Qwen3-0.6B, KV-cache management across
+positions, and loading real GGUF weights (all host-side orchestration).
 
 ### Gotchas learned (add to these as we go)
 - Global thread id = `ctaid.x*ntid.x + tid.x` (blocks >1 need it).
@@ -109,7 +126,8 @@ Function : smoke
 - Level 3 (toolchain + instruction catalogue): **started** (this file).
 - Level 5 (native GPU compute kernel): **M0 done** (smoke).
 - Level 6 (quantised matrix operations): **done** (Q8_0 matmul, exact vs CPU).
-- Level 7 (GGUF model inference): **primitives done** (matmul/RMSNorm/argmax/
-  RoPE/SwiGLU/softmax); remaining = GQA attention (integrate softmax+matmul),
-  embedding lookup, and wiring the 28-layer forward + real GGUF load.
+- Level 7 (GGUF model inference): **primitives done + full layer verified**
+  (matmul/RMSNorm/argmax/RoPE/SwiGLU/softmax/GQA/f32mat/vadd, all differential
+  PASS; complete single layer PASS 3.2e-05). Remaining = scale dims to Qwen3-0.6B,
+  KV-cache across positions, embedding lookup, real GGUF load, 28-layer wire-up.
 - Levels 4/9 (NVRM channel/DMA, bare-metal): pending.
