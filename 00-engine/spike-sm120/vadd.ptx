@@ -1,0 +1,44 @@
+// vadd.ptx — elementwise out[i] = a[i] + b[i] on SM120 (residual add).
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry vadd(
+    .param .u64 A,
+    .param .u64 B,
+    .param .u64 Out,
+    .param .u32 N
+)
+{
+    .reg .u64 %a, %b, %o, %addr, %off;
+    .reg .u32 %N, %i, %t, %total;
+    .reg .f32 %av, %bv;
+    .reg .pred %p;
+
+    ld.param.u64 %a, [A];
+    ld.param.u64 %b, [B];
+    ld.param.u64 %o, [Out];
+    ld.param.u32 %N, [N];
+
+    mov.u32 %t, %ctaid.x;
+    mov.u32 %i, %ntid.x;
+    mul.lo.u32 %i, %t, %i;
+    mov.u32 %t, %tid.x;
+    add.u32 %i, %i, %t;
+
+    setp.ge.u32 %p, %i, %N;
+    @%p bra DONE;
+
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %a, %off;
+    ld.global.f32 %av, [%addr];
+    add.u64 %addr, %b, %off;
+    ld.global.f32 %bv, [%addr];
+    add.f32 %av, %av, %bv;
+    add.u64 %addr, %o, %off;
+    st.global.f32 [%addr], %av;
+DONE:
+    ret;
+}
