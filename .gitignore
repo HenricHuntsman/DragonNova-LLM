@@ -27,3 +27,4 @@ __pycache__/
 00-engine/spike-sm120/dot4_host
 00-engine/spike-sm120/layers_host
 00-engine/spike-sm120/mlp_host
+00-engine/spike-sm120/attn_host

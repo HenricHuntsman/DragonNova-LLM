@@ -1,0 +1,77 @@
+// attn.ptx — softmax (f32) kernel for SM120. One thread handles a whole row.
+// Y[i] = exp(X[i]-max) / sum_j exp(X[j]-max)
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry softmax(
+    .param .u64 X,
+    .param .u64 Y,
+    .param .u32 N
+)
+{
+    .reg .u64 %x, %y, %addr, %off;
+    .reg .u32 %i, %N;
+    .reg .f32 %v, %mx, %sum, %e, %t;
+    .reg .pred %p;
+
+    ld.param.u64 %x, [X];
+    ld.param.u64 %y, [Y];
+    ld.param.u32 %N, [N];
+
+    // ---- max ----
+    ld.global.f32 %mx, [%x];
+    mov.u32 %i, 1;
+MAX:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra MAX_END;
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %x, %off;
+    ld.global.f32 %v, [%addr];
+    setp.gt.f32 %p, %v, %mx;
+    @%p mov.f32 %mx, %v;
+    add.u32 %i, %i, 1;
+    bra MAX;
+MAX_END:
+
+    // ---- exp(x-max) and sum ----
+    mov.f32 %sum, 0.0;
+    mov.u32 %i, 0;
+EXP:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra EXP_END;
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %x, %off;
+    ld.global.f32 %v, [%addr];
+    sub.f32 %v, %v, %mx;
+    mov.f32 %t, 1.4426950408889634;
+    mul.f32 %v, %v, %t;
+    ex2.approx.f32 %e, %v;
+    add.f32 %sum, %sum, %e;
+    add.u64 %addr, %y, %off;
+    st.global.f32 [%addr], %e;
+    add.u32 %i, %i, 1;
+    bra EXP;
+EXP_END:
+
+    // ---- normalize ----
+    mov.u32 %i, 0;
+NORM:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra NORM_END;
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %y, %off;
+    ld.global.f32 %v, [%addr];
+    div.rn.f32 %v, %v, %sum;
+    st.global.f32 [%addr], %v;
+    add.u32 %i, %i, 1;
+    bra NORM;
+NORM_END:
+    ret;
+}

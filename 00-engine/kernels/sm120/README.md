@@ -58,6 +58,7 @@ Run it: `00-engine/spike-sm120/run-layers.sh`
 | argmax | layers.ptx | PASS exact |
 | RoPE (split-half) | mlp.ptx | PASS 2.7e-07 |
 | SwiGLU | mlp.ptx | PASS 3e-04 |
+| softmax | attn.ptx | PASS 8.4e-07 |
 
 ### Gotchas learned (add to these as we go)
 - Global thread id = `ctaid.x*ntid.x + tid.x` (blocks >1 need it).
@@ -108,6 +109,7 @@ Function : smoke
 - Level 3 (toolchain + instruction catalogue): **started** (this file).
 - Level 5 (native GPU compute kernel): **M0 done** (smoke).
 - Level 6 (quantised matrix operations): **done** (Q8_0 matmul, exact vs CPU).
-- Level 7 (GGUF model inference): **core primitive done** (block-scale Q8_0
-  matmul); full forward (embed/RMSNorm/RoPE/attn/SwiGLU/argmax) still to wire.
+- Level 7 (GGUF model inference): **primitives done** (matmul/RMSNorm/argmax/
+  RoPE/SwiGLU/softmax); remaining = GQA attention (integrate softmax+matmul),
+  embedding lookup, and wiring the 28-layer forward + real GGUF load.
 - Levels 4/9 (NVRM channel/DMA, bare-metal): pending.
