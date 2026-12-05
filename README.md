@@ -26,6 +26,21 @@ make all            # builds asm-llm, asm-llm-os.elf, asm-gpt-train
 
 Or run `./build.sh` which auto-detects nasm (including a userspace copy).
 
+### DragonNova targets (config in `dragonnova/config.mk`)
+
+```bash
+make dragonnova-fetch                                   # download + export Qwen3-0.6B
+make dragonnova-run   MODEL=models/qwen3-0.6b-q8_0.asmbin THREADS=4
+make dragonnova-os-run MODEL=models/qwen3-0.6b-q8_0.asmbin   # boot OS in QEMU
+```
+
+## DragonNova redesign (v1.1)
+
+- **Custom ember/gold 16-colour framebuffer theme** (`02-baremetal-os/fbcon.asm`, mirrored in `dragonnova/theme.inc`).
+- **DragonNova ASCII logo** on the boot banner (`dragonnova/logo.txt`).
+- `dragonnova/` config layer + `scripts/fetch-model.sh` model fetcher.
+- CPU-first `make dragonnova-*` targets.
+
 ## Run
 
 ```bash

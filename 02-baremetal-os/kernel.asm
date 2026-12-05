@@ -2014,6 +2014,13 @@ print_boot_banner:
     mov     al, 10
     call    serial_putc
 
+    ; DragonNova ASCII logo (gold)
+    mov     dil, VGA_ATTR_YELLOW
+    call    vga_set_color
+    mov     edi, 1
+    lea     rsi, [rel ban_logo]
+    call    write_cstr
+
     mov     dil, VGA_ATTR_CYAN
     call    vga_set_color
     mov     edi, 1
@@ -2697,6 +2704,11 @@ d_1e6:          dq 1000000.0
 d_1e9:          dq 1000000000.0
 
 ban_line:       db "==============================================================================", 10, 0
+ban_logo:       db "  ____            ____                   _   __  __", 10
+                db " |  _ \ _ __ __ _|  _ \  __ _ _ __ ___  | | |  \/  |", 10
+                db " | | | | '__/ _` | | | |/ _` | '_ ` _ \ | | | |\/| |", 10
+                db " | |_| | | | (_| | |_| | (_| | | | | | || | | |  | |", 10
+                db " |____/|_|  \__,_|____/ \__,_|_| |_| |_| |_|  |_|", 10, 0
 ban_title_pre:  db "  DragonNova LLM OS v1.0 | Bare-Metal ", 0
 ban_title_post: db " in 100% Pure x86-64 Assembly", 10, 0
 ban_cpu:        db "  CPU   : ", 0

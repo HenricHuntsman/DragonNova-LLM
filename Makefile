@@ -339,3 +339,25 @@ long-prompt-check: $(TARGET)
 
 clean:
 	rm -rf $(BUILD)
+
+# ============================================================================
+# DragonNova-LLM targets (CPU-first). Config: dragonnova/config.mk
+# ============================================================================
+-include dragonnova/config.mk
+
+.PHONY: dragonnova dragonnova-run dragonnova-fetch dragonnova-os-run
+
+dragonnova: all
+	@echo "DragonNova-LLM build complete."
+
+# Fetch + export the default model, then run CPU inference.
+dragonnova-fetch:
+	bash scripts/fetch-model.sh
+
+dragonnova-run: $(TARGET)
+	./$(TARGET) -m $(MODEL) -p "$(PROMPT)" -n $(NTOK) -t $(THREADS) -c $(CTX) --raw
+
+# Boot the bare-metal DragonNova OS in QEMU.
+dragonnova-os-run: $(OS_ELF)
+	qemu-system-x86_64 -enable-kvm -cpu host -m $(RAM) -smp $(SMP) \
+		-kernel $(OS_ELF) -initrd "$(MODEL)" -append '' -nographic
