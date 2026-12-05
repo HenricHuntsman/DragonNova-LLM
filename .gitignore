@@ -22,3 +22,6 @@ __pycache__/
 # SM120 spike build artifacts (keep .ptx/.c/.sass sources)
 *.cubin
 00-engine/spike-sm120/smoke_host
+00-engine/spike-sm120/q8block_host
+00-engine/spike-sm120/matmul_q8_host
+00-engine/spike-sm120/dot4_host

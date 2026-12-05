@@ -30,6 +30,18 @@ check   : max_rel_err=0.000e+00 zeros=0/64 -> PASS
 ```
 Run it: `00-engine/spike-sm120/run-matmul.sh`
 
+## Level 7 — true Q8_0 block-scale matmul — PASS (the transformer primitive)
+`spike-sm120/q8block.ptx` uses **per-32-block scales on both W and X** (the real
+Q8_0 layout, block size 32):
+`C[m] = sum_b (sW[m][b]*sX[b]) * dot_int8(W[m][b*32..], X[b*32..])`.
+Verified vs CPU on real hardware:
+```
+problem : M=64 K=256  Q8_0 block-scale matmul (nb=8)
+check   : max_rel_err=1.138e-05 -> PASS (M=64)
+```
+Run it: `00-engine/spike-sm120/run-q8block.sh`
+This is the exact primitive the Q/K/V/O/MLP projections are built from.
+
 ### Porting gotcha found (important)
 `ptxas-blackwell` miscompiled a loop that used a **combined 32-bit index**
 (`mad.lo.u32 idx, m, K, k` then `cvt.u64`). Symptom: only even lanes produced
@@ -74,4 +86,6 @@ Function : smoke
 - Level 3 (toolchain + instruction catalogue): **started** (this file).
 - Level 5 (native GPU compute kernel): **M0 done** (smoke).
 - Level 6 (quantised matrix operations): **done** (Q8_0 matmul, exact vs CPU).
-- Levels 4/7 (NVRM channel/DMA, GGUF): pending.
+- Level 7 (GGUF model inference): **core primitive done** (block-scale Q8_0
+  matmul); full forward (embed/RMSNorm/RoPE/attn/SwiGLU/argmax) still to wire.
+- Levels 4/9 (NVRM channel/DMA, bare-metal): pending.

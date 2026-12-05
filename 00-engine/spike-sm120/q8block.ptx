@@ -1,0 +1,87 @@
+// q8block.ptx — true Q8_0 matmul with per-32-block scales (both W and X).
+// C[m] = sum_b (sW[m][b] * sX[b]) * dot_int8(W[m][b*32..], X[b*32..])
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry q8block(
+    .param .u64 W,    // int8 [M][K]
+    .param .u64 sW,   // f32  [M][K/32]
+    .param .u64 X,    // int8 [K]
+    .param .u64 sX,   // f32  [K/32]
+    .param .u64 C,    // f32  [M]
+    .param .u32 M,
+    .param .u32 K
+)
+{
+    .reg .u64 %w, %sw, %x, %sx, %c;
+    .reg .u32 %m, %M, %K, %b, %j, %nb, %bi;
+    .reg .s32 %dot, %wv, %xv;
+    .reg .f32 %accf, %fw, %fx, %sc, %dotf;
+    .reg .b64 %row, %off, %wbase, %xbase, %addr;
+    .reg .pred %p;
+
+    ld.param.u64 %w, [W];
+    ld.param.u64 %sw, [sW];
+    ld.param.u64 %x, [X];
+    ld.param.u64 %sx, [sX];
+    ld.param.u64 %c, [C];
+    ld.param.u32 %M, [M];
+    ld.param.u32 %K, [K];
+
+    mov.u32 %m, %tid.x;
+    setp.ge.u32 %p, %m, %M;
+    @%p bra DONE;
+
+    shr.u32  %nb, %K, 5;
+    mul.wide.u32 %row, %m, %K;
+    mov.f32  %accf, 0.0;
+    mov.u32  %b, 0;
+BLOCK:
+    setp.ge.u32 %p, %b, %nb;
+    @%p bra BLOCK_END;
+    mul.wide.u32 %off, %b, 32;
+    add.u64  %wbase, %w, %row;
+    add.u64  %wbase, %wbase, %off;
+    add.u64  %xbase, %x, %off;
+    mov.s32  %dot, 0;
+    mov.u32  %j, 0;
+DOT:
+    setp.ge.u32 %p, %j, 32;
+    @%p bra DOT_END;
+    cvt.u64.u32 %off, %j;
+    add.u64  %addr, %wbase, %off;
+    ld.global.s8 %wv, [%addr];
+    add.u64  %addr, %xbase, %off;
+    ld.global.s8 %xv, [%addr];
+    mad.lo.s32 %dot, %wv, %xv, %dot;
+    add.u32  %j, %j, 1;
+    bra      DOT;
+DOT_END:
+    // sW index = (m*nb + b) * 4  (32-bit)
+    mul.lo.u32 %bi, %m, %nb;
+    add.u32  %bi, %bi, %b;
+    add.u32  %bi, %bi, %bi;
+    add.u32  %bi, %bi, %bi;
+    cvt.u64.u32 %off, %bi;
+    add.u64  %addr, %sw, %off;
+    ld.global.f32 %fw, [%addr];
+    // sX index = b * 4
+    add.u32  %bi, %b, %b;
+    add.u32  %bi, %bi, %bi;
+    cvt.u64.u32 %off, %bi;
+    add.u64  %addr, %sx, %off;
+    ld.global.f32 %fx, [%addr];
+    mul.f32  %sc, %fw, %fx;
+    cvt.rn.f32.s32 %dotf, %dot;
+    mul.f32  %dotf, %dotf, %sc;
+    add.f32  %accf, %accf, %dotf;
+    add.u32  %b, %b, 1;
+    bra      BLOCK;
+BLOCK_END:
+    mul.wide.u32 %off, %m, 4;
+    add.u64  %addr, %c, %off;
+    st.global.f32 [%addr], %accf;
+DONE:
+    ret;
+}
