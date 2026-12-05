@@ -28,3 +28,7 @@ __pycache__/
 00-engine/spike-sm120/layers_host
 00-engine/spike-sm120/mlp_host
 00-engine/spike-sm120/attn_host
+
+# spike-sm120 host binaries / cubins
+00-engine/spike-sm120/*_host
+00-engine/spike-sm120/*.cubin

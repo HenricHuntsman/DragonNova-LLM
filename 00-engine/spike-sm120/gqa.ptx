@@ -1,0 +1,178 @@
+// gqa.ptx — grouped-query attention (f32) for SM120. One thread per query head.
+// For query head h (kv head = h/group):
+//   score[j] = (dot(Q[h], K[j]) * scale),  softmax over j,  out[h] = sum_j p[j]*V[j]
+// Per-head scratch: Tmp[h*S + j]  (each thread owns its own row).
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry gqa(
+    .param .u64 Q,    // f32 [H*D]
+    .param .u64 K,    // f32 [S*KV*D]
+    .param .u64 V,    // f32 [S*KV*D]
+    .param .u64 Out,  // f32 [H*D]
+    .param .u64 Tmp,  // f32 scratch [H*S]
+    .param .u32 H,
+    .param .u32 KV,
+    .param .u32 D,
+    .param .u32 S,
+    .param .f32 scale
+)
+{
+    .reg .u64 %q, %k, %v, %o, %tmp, %addr, %off;
+    .reg .u32 %h, %H, %KV, %D, %S, %kvh, %group, %j, %d, %t, %row;
+    .reg .f32 %dot, %sc, %mx, %sum, %e, %acc, %pv;
+    .reg .pred %p;
+
+    ld.param.u64 %q, [Q];
+    ld.param.u64 %k, [K];
+    ld.param.u64 %v, [V];
+    ld.param.u64 %o, [Out];
+    ld.param.u64 %tmp, [Tmp];
+    ld.param.u32 %H, [H];
+    ld.param.u32 %KV, [KV];
+    ld.param.u32 %D, [D];
+    ld.param.u32 %S, [S];
+    ld.param.f32 %sc, [scale];
+
+    mov.u32 %h, %tid.x;
+    setp.ge.u32 %p, %h, %H;
+    @%p bra DONE;
+
+    div.u32 %group, %H, %KV;
+    div.u32 %kvh, %h, %group;
+    // row base = h*S  (scratch offset in floats)
+    mul.lo.u32 %row, %h, %S;
+
+    // ---- scores into Tmp[row + j] ----
+    mov.u32 %j, 0;
+SCORE:
+    setp.ge.u32 %p, %j, %S;
+    @%p bra SCORE_END;
+    mov.f32 %dot, 0.0;
+    mov.u32 %d, 0;
+DOT:
+    setp.ge.u32 %p, %d, %D;
+    @%p bra DOT_END;
+    // Q[(h*D+d)*4]
+    mul.lo.u32 %t, %h, %D;
+    add.u32 %t, %t, %d;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %q, %off;
+    ld.global.f32 %pv, [%addr];
+    // K[((j*KV+kvh)*D+d)*4]
+    mul.lo.u32 %t, %j, %KV;
+    add.u32 %t, %t, %kvh;
+    mul.lo.u32 %t, %t, %D;
+    add.u32 %t, %t, %d;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %k, %off;
+    ld.global.f32 %e, [%addr];
+    mul.f32 %e, %pv, %e;
+    add.f32 %dot, %dot, %e;
+    add.u32 %d, %d, 1;
+    bra DOT;
+DOT_END:
+    mul.f32 %dot, %dot, %sc;
+    // Tmp[row + j]
+    add.u32 %t, %row, %j;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %tmp, %off;
+    st.global.f32 [%addr], %dot;
+    add.u32 %j, %j, 1;
+    bra SCORE;
+SCORE_END:
+
+    // ---- softmax over j in Tmp[row + j] ----
+    add.u32 %t, %row, 0;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %tmp, %off;
+    ld.global.f32 %mx, [%addr];
+    mov.u32 %j, 1;
+MAX:
+    setp.ge.u32 %p, %j, %S;
+    @%p bra MAX_END;
+    add.u32 %t, %row, %j;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %tmp, %off;
+    ld.global.f32 %e, [%addr];
+    setp.gt.f32 %p, %e, %mx;
+    @%p mov.f32 %mx, %e;
+    add.u32 %j, %j, 1;
+    bra MAX;
+MAX_END:
+    mov.f32 %sum, 0.0;
+    mov.u32 %j, 0;
+EXPSUM:
+    setp.ge.u32 %p, %j, %S;
+    @%p bra EXPSUM_END;
+    add.u32 %t, %row, %j;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %tmp, %off;
+    ld.global.f32 %e, [%addr];
+    sub.f32 %e, %e, %mx;
+    mov.f32 %pv, 1.4426950408889634;
+    mul.f32 %e, %e, %pv;
+    ex2.approx.f32 %e, %e;
+    add.f32 %sum, %sum, %e;
+    st.global.f32 [%addr], %e;
+    add.u32 %j, %j, 1;
+    bra EXPSUM;
+EXPSUM_END:
+
+    // ---- out[d] = sum_j p[row+j]*V[((j*KV+kvh)*D+d)] ----
+    mov.u32 %d, 0;
+OUTD:
+    setp.ge.u32 %p, %d, %D;
+    @%p bra OUTD_END;
+    mov.f32 %acc, 0.0;
+    mov.u32 %j, 0;
+ACC:
+    setp.ge.u32 %p, %j, %S;
+    @%p bra ACC_END;
+    add.u32 %t, %row, %j;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %tmp, %off;
+    ld.global.f32 %pv, [%addr];
+    div.rn.f32 %pv, %pv, %sum;
+    mul.lo.u32 %t, %j, %KV;
+    add.u32 %t, %t, %kvh;
+    mul.lo.u32 %t, %t, %D;
+    add.u32 %t, %t, %d;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %v, %off;
+    ld.global.f32 %e, [%addr];
+    mul.f32 %e, %pv, %e;
+    add.f32 %acc, %acc, %e;
+    add.u32 %j, %j, 1;
+    bra ACC;
+ACC_END:
+    mul.lo.u32 %t, %h, %D;
+    add.u32 %t, %t, %d;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %o, %off;
+    st.global.f32 [%addr], %acc;
+    add.u32 %d, %d, 1;
+    bra OUTD;
+OUTD_END:
+DONE:
+    ret;
+}
