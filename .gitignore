@@ -25,3 +25,4 @@ __pycache__/
 00-engine/spike-sm120/q8block_host
 00-engine/spike-sm120/matmul_q8_host
 00-engine/spike-sm120/dot4_host
+00-engine/spike-sm120/layers_host

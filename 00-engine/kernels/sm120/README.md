@@ -42,6 +42,21 @@ check   : max_rel_err=1.138e-05 -> PASS (M=64)
 Run it: `00-engine/spike-sm120/run-q8block.sh`
 This is the exact primitive the Q/K/V/O/MLP projections are built from.
 
+## Level 7 — RMSNorm + argmax — PASS (more forward building blocks)
+`spike-sm120/layers.ptx` adds two kernels used throughout the transformer:
+- `rmsnorm`: `Y[i]=X[i]*rstd*W[i]`, `rstd=1/sqrt(mean(X^2)+eps)` — max_rel_err 5e-07.
+- `argmax` : index of max of an f32 vector — gpu==cpu (66).
+Run it: `00-engine/spike-sm120/run-layers.sh`
+
+### Verified SM120 kernel inventory so far
+| kernel | file | status |
+|---|---|---|
+| smoke (out=tid*3+base) | smoke.ptx | PASS |
+| Q8_0 matmul (per-row scale) | matmul_q8.ptx | PASS exact |
+| Q8_0 block matmul (per-32 scales) | q8block.ptx | PASS 1e-05 |
+| RMSNorm | layers.ptx | PASS 5e-07 |
+| argmax | layers.ptx | PASS exact |
+
 ### Porting gotcha found (important)
 `ptxas-blackwell` miscompiled a loop that used a **combined 32-bit index**
 (`mad.lo.u32 idx, m, K, k` then `cvt.u64`). Symptom: only even lanes produced

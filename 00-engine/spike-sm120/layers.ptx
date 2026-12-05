@@ -1,0 +1,102 @@
+// layers.ptx — RMSNorm (f32) and argmax (f32) kernels for SM120.
+// rmsnorm: Y[i] = X[i] * rstd * W[i],  rstd = 1/sqrt(mean(X^2)+eps)  (1 thread/row)
+// argmax : Y[0] = index of max X[0..N-1]                          (1 thread)
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry rmsnorm(
+    .param .u64 X,
+    .param .u64 W,
+    .param .u64 Y,
+    .param .u32 N,
+    .param .f32 eps
+)
+{
+    .reg .u64 %x, %w, %y, %addr, %off;
+    .reg .u32 %i, %N;
+    .reg .f32 %xi, %wi, %sum, %mean, %rstd, %yi, %t, %one, %eps;
+    .reg .pred %p;
+
+    ld.param.u64 %x, [X];
+    ld.param.u64 %w, [W];
+    ld.param.u64 %y, [Y];
+    ld.param.u32 %N, [N];
+    ld.param.f32 %eps, [eps];
+
+    mov.f32 %sum, 0.0;
+    mov.u32 %i, 0;
+SUM:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra SUM_END;
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %x, %off;
+    ld.global.f32 %xi, [%addr];
+    mul.f32 %t, %xi, %xi;
+    add.f32 %sum, %sum, %t;
+    add.u32 %i, %i, 1;
+    bra SUM;
+SUM_END:
+    cvt.rn.f32.u32 %mean, %N;
+    div.rn.f32 %mean, %sum, %mean;
+    add.f32 %mean, %mean, %eps;
+    sqrt.rn.f32 %rstd, %mean;
+    mov.f32 %one, 1.0;
+    div.rn.f32 %rstd, %one, %rstd;
+
+    mov.u32 %i, 0;
+NORM:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra NORM_END;
+    cvt.u64.u32 %off, %i;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %x, %off;
+    ld.global.f32 %xi, [%addr];
+    add.u64 %addr, %w, %off;
+    ld.global.f32 %wi, [%addr];
+    mul.f32 %yi, %xi, %rstd;
+    mul.f32 %yi, %yi, %wi;
+    add.u64 %addr, %y, %off;
+    st.global.f32 [%addr], %yi;
+    add.u32 %i, %i, 1;
+    bra NORM;
+NORM_END:
+    ret;
+}
+
+.visible .entry argmax(
+    .param .u64 X,
+    .param .u64 Y,
+    .param .u32 N
+)
+{
+    .reg .u64 %x, %y, %addr;
+    .reg .u32 %i, %N, %bi;
+    .reg .f32 %v, %bv;
+    .reg .pred %p;
+
+    ld.param.u64 %x, [X];
+    ld.param.u64 %y, [Y];
+    ld.param.u32 %N, [N];
+
+    ld.global.f32 %bv, [%x];
+    mov.u32 %bi, 0;
+    mov.u32 %i, 1;
+LOOP:
+    setp.ge.u32 %p, %i, %N;
+    @%p bra END;
+    cvt.u64.u32 %addr, %i; add.u64 %addr, %addr, %addr; add.u64 %addr, %addr, %addr;
+    add.u64 %addr, %x, %addr;
+    ld.global.f32 %v, [%addr];
+    setp.gt.f32 %p, %v, %bv;
+    @%p mov.f32 %bv, %v;
+    @%p mov.u32 %bi, %i;
+    add.u32 %i, %i, 1;
+    bra LOOP;
+END:
+    st.global.u32 [%y], %bi;
+    ret;
+}
