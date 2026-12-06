@@ -76,10 +76,11 @@ tied-embedding LM head + argmax, and prints the predicted next-token id.
 ```
 **Key fix:** Q8 weights are stored `[out,in]` but the matvec is `[in,out]` — each
 layer weight must be transposed after dequant. Before the fix the logits were
-uncorrelated with the real engine (cosine 0.0); after, the CPU f32 reference
-matches `asm-llm` at **0.969** (top-5 overlap) and the GPU at **0.926** (residual =
-SwiGLU `ex2.approx` fast-math + the engine's Q8 activation quantization).
-`cpu_full_ref.c` is the independent CPU reference used to validate the GPU path.
+uncorrelated with the real engine (cosine 0.0); after (with f64 accumulation in
+`f32mat`+`rmsnorm`) the **GPU matches the CPU f32 reference exactly (cosine 1.0)**
+and both match `asm-llm` at **0.969** (top-5 overlap 21806/15846/3988; residual =
+the engine's Q8 activation quantization). `cpu_full_ref.c` is the independent CPU
+reference; `run-all.sh` builds & runs every test + the full forward.
 
 ### Level 7 — COMPLETE single transformer layer — PASS (full integration)
 `spike-sm120/layer_host.c` wires every primitive into one Qwen3-style layer and
