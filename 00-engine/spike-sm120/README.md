@@ -65,3 +65,13 @@ coalesced across the `n` dimension (threads read contiguous `B[k*N+n]`) and hits
 uncoalesced `n`). Correctness matches (3.8e-6) but it is not integrated. The real
 decode bottleneck is the M=1 memory-bound 28-layer forward, not the matmul layout;
 a genuine speedup needs batched/fused kernels (future work).
+
+## GPU speed: the REAL bottleneck (measured)
+Batching the per-head norm/rope launches (16+16+8 -> 1+1) gave **no speedup**
+(20.05s vs 19.63s for 128 tokens) and was reverted — launch overhead is NOT the
+limit. The actual killer is the **single-threaded `rmsnorm`**: one thread loops
+all N (1024) elements with dependent loads (~300us latency each). Two per layer
+x 28 = ~17ms/token just in serial norm latency. A genuine speedup needs a
+**parallel rmsnorm** (256 threads/block + warp reduction) and parallel gqa — the
+next real engineering step. The M=1 matmuls are already near bandwidth; the
+serial elementwise kernels dominate.
