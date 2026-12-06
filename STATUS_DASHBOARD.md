@@ -1,5 +1,7 @@
 # 📊 DragonNova-LLM: LIVE STATUS DASHBOARD
 
+> **Historical session record — 6 December 2026.** This document records earlier Copilot estimates and reported results, not live project status. Completion percentages, agent activity, release readiness and comparative performance claims below are not independently verified. The reported 49/49 configuration checks cover configuration only. See the [current README](README.md#research-status--2026-12-06) for the evidence-based status. Upstream SM120 SASS is available for Linux dense-Qwen3 and was validated upstream on RTX 5090; RTX 5060 Ti SASS validation remains pending. Cosine similarity of 1.0 does not establish bitwise equality.
+
 **Last Updated**: 2026-12-06 11:45 UTC  
 **Session**: Active | 5 Agents Running | Phase I In Progress  
 **Next Checkpoint**: Check agent status in 24-48 hours
