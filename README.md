@@ -3,7 +3,7 @@
 **Beyond the stock engine. A pure x86-64 assembly LLM stack, rebuilt for *our* silicon.**
 
 🌍 **Language Support:**
-[🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [All Languages](docs/LANGUAGES.md)
+[🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [All Languages](docs/LANGUAGES.md) | 📊 [Community Multilingual Initiative](https://github.com/HenricHuntsman/DragonNova-LLM/issues/1)
 
 > DragonNova's own fork of [`alesha-pro/llm.asm`](https://github.com/alesha-pro/llm.asm)
 > (MIT, original author credited). Same zero-bloat philosophy — but every number
@@ -260,6 +260,33 @@ cat PHASE_I_SUMMARY.md         # Session report
 gh workflow list               # See workflows
 gh run list -L 10              # See recent runs
 ```
+
+### Contributing & Community
+
+We're building DragonNova as an international open-source project. Help us in several ways:
+
+**🌍 Multilingual Support**  
+We're translating DragonNova to Russian and other languages. Interested? Check out:
+- [**Russian Documentation Initiative** (Issue #1)](https://github.com/HenricHuntsman/DragonNova-LLM/issues/1) — Help translate docs, CLI, and interface
+- [docs/LANGUAGES.md](docs/LANGUAGES.md) — Add your language
+- [docs/MULTILINGUAL_INITIATIVE.md](docs/MULTILINGUAL_INITIATIVE.md) — Full planning & contribution workflow
+
+**📚 Documentation & Guides**  
+- Improve README, installation guides, or technical docs
+- Translate existing documentation
+- Share real-world usage examples
+
+**🔧 Development**  
+- Optimize GPU kernels (target: 20+ tok/s via fused matmul)
+- Port to ARM64 or other CPU architectures
+- Improve CI/CD and testing infrastructure
+
+**🧪 Testing & Verification**  
+- Test on your hardware (especially Blackwell GPUs)
+- Report compatibility issues
+- Provide performance benchmarks
+
+**See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.**
 
 ### Session Information
 
