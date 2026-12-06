@@ -137,7 +137,9 @@ OS_OBJS := \
 	$(OS_BUILD)/tokenizer.o \
 	$(OS_BUILD)/transformer.o \
 	$(OS_BUILD)/ctxshift.o \
-	$(OS_BUILD)/usb2ps2.o
+	$(OS_BUILD)/usb2ps2.o \
+	$(OS_BUILD)/xhci.o \
+	$(OS_BUILD)/xhci_drivers_hid.o
 
 # --- Phase 3: Pure x86-64 Mini-GPT Training & Inference Engine (32 KB ELF) ---
 P3_DIR       := 03-minigpt-train
@@ -233,8 +235,18 @@ $(OS_BUILD)/tokenizer.o: $(SHARED_DIR)/tokenizer.asm $(SHARED_DIR)/constants.inc
 $(OS_BUILD)/ctxshift.o: $(SHARED_DIR)/ctxshift.asm $(SHARED_DIR)/constants.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
 	$(NASM) $(OS_AFLAGS) $< -o $@
 
-$(OS_BUILD)/usb2ps2.o: $(SHARED_DIR)/usb2ps2.asm | $(OS_BUILD)
-	$(NASM) $(OS_AFLAGS) $< -o $@
+# USB stack (refactored upstream): usb2ps2 + xhci + hid driver, include xhci.inc
+USB_DIR    := $(SHARED_DIR)/usb
+USB_AFLAGS := $(OS_AFLAGS) -I$(USB_DIR)
+
+$(OS_BUILD)/usb2ps2.o: $(USB_DIR)/usb2ps2.asm $(USB_DIR)/xhci.inc | $(OS_BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
+
+$(OS_BUILD)/xhci.o: $(USB_DIR)/xhci.asm $(USB_DIR)/xhci.inc | $(OS_BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
+
+$(OS_BUILD)/xhci_drivers_hid.o: $(USB_DIR)/xhci_drivers_hid.asm | $(OS_BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
 
 $(OS_BUILD)/transformer.o: $(SHARED_DIR)/transformer.asm $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
 	$(NASM) $(OS_AFLAGS) $< -o $@

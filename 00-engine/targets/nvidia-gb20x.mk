@@ -1,30 +1,17 @@
-# Target profile: NVIDIA Blackwell GB20x (SM120, compute capability 12.0)
-# Status: SCAFFOLD ONLY — no SM120 SASS kernels or GSP-FMC driver exist yet.
-# This manifest lets `make TARGET=nvidia-gb20x` reach the "missing piece" errors
-# cleanly instead of silently building an Ampere binary.
-#
-# Our card (verified on this machine):
-#   Name        : NVIDIA GeForce RTX 5060 Ti (Palit)
-#   PCI         : 10de:2d04 (GB206), rev a1
-#   Compute cap : 12.0
-#   VRAM        : 16311 MiB
-#   Driver      : 595.104.02 (CUDA 13.2)
-#
-# Required work (see 00-engine/PORTING_GPU.md "Blackwell SM120"):
-#   - kernels/sm120/ pack (new SASS encodings + tcgen05 / FP4 / FP8)
-#   - baremetal/drivers/nvidia_gb20x/ (GSP-FMC boot, no SEC2 BooterLoad)
-#   - QMD v05_00, Blackwell compute class (0xCD97 class family)
+# Target profile: NVIDIA Blackwell GB20x (SM120)
+# Target SKUs: RTX 5090 (2B85)
+# Status: LINUX-STATIC bring-up on RTX 5090 (bin/asm-llm-gpu only); bare-metal UEFI driver HELP WANTED.
+# Notes:
+#   - Compute class BLACKWELL_COMPUTE_B (0xCEC0) takes QMD v05_00; nvrm.asm converts each v03 QMD.
+#   - The SM86 kernel pack is re-encoded for SM120 at build time by -DSASS_SM120 (sass_sm86.inc).
+#   - See 00-engine/PORTING_SM120.md.
 
 TARGET_NAME       := nvidia-gb20x
 GPU_VENDOR        := nvidia
 GPU_ISA           := sm120
-GPU_KERNEL_DIR    := sm120
+GPU_KERNEL_DIR    := sm86
 SASS_ARCH         := SM120
+SASS_DEFINES      := -DSASS_SM120
 GPU_DRIVER        := nvidia_gb20x
 GSP_FIRMWARE      ?=
 BAREMETAL_DEFINES := -DQWEN35_ENGINE -DGPU_TARGET_GB20X
-
-# Known SKUs for this family (for the driver's pci_ids table):
-#   GPU_SKU 0x10de, 0x2d04, 1, k_sku_5060ti, k_tdp_180w   ; GB206 RTX 5060 Ti (this box)
-#   GPU_SKU 0x10de, 0x2b85, 1, k_sku_5090,   k_tdp_575w   ; GB202 RTX 5090
-#   GPU_SKU 0x10de, 0x2b81, 1, k_sku_5080,   k_tdp_360w   ; GB203 RTX 5080
