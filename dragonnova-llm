@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# dragonnova-llm — native Linux launcher for the DragonNova-LLM assembly inference engine.
+# build/asm-llm is a pure x86-64 assembly, statically-linked Linux ELF: no emulator,
+# no libc, no runtime — just the Linux kernel and the CPU.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ENGINE="$HERE/build/asm-llm"
+MODEL="${DRAGONNOVA_MODEL:-$HERE/models/qwen3-0.6b-q8_0.asmbin}"
+THREADS="${DRAGONNOVA_THREADS:-4}"
+if [[ ! -x "$ENGINE" ]]; then echo "engine not built: $ENGINE (run ./build.sh first)" >&2; exit 1; fi
+if [[ ! -f "$MODEL" ]]; then echo "model not found: $MODEL (set DRAGONNOVA_MODEL)" >&2; exit 1; fi
+exec "$ENGINE" -m "$MODEL" -t "$THREADS" "$@"
