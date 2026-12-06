@@ -3,7 +3,7 @@
 ## Обзор
 
 Этот форк предоставляет **два независимых пути GPU вывода**:
-1. **Upstream SASS** (`00-engine/kernels/sm86/*`) — Ampere (SM86) & Ada (SM89) только
+1. **Upstream SASS** (`00-engine/kernels/sm86/*`) — Ampere (SM86), Ada (SM89); upstream также поддерживает SM120 для плотных моделей Qwen3 под Linux
 2. **DragonNova PTX** (`00-engine/spike-sm120/`) — Blackwell (SM120) только
 
 Оба выполняют вывод LLM с **отсутствием CUDA toolkit, отсутствием драйвера shim, отсутствием libc** — только
@@ -14,7 +14,7 @@ libcuda для управления устройством. SASS — это ру
 
 ## Upstream движок SASS (`00-engine/kernels/sm86/`)
 
-Работает на Ampere (RTX 3090) и Ada (RTX 4090). Не может работать на Blackwell.
+Старые бинарные файлы SM86/SM89 несовместимы с Blackwell. В upstream доступна отдельная сборка SM120 для плотных моделей Qwen3 под Linux, проверенная на RTX 5090 ([описание](https://github.com/alesha-pro/llm.asm/blob/ac8685a0aa4b676d90ecd4ad006153501ab0cf0c/00-engine/PORTING_SM120.md)). Проверка на RTX 5060 Ti ещё не завершена.
 
 ### Расположение
 | Путь | Задача |
@@ -46,7 +46,7 @@ make TARGET=nvidia-ga10x bin/asm-llm-gpu  # 3090 / 4090
 
 ## DragonNova путь SM120 PTX (`00-engine/spike-sm120/`)
 
-**Новое в этом форке.** Чистая реализация PTX для Blackwell (RTX 5060 Ti, 5090).
+**Новое в этом форке.** Чистая реализация PTX для Blackwell (RTX 5060 Ti reported; other GPUs require testing).
 Ручно написанные ядра на ассемблере PTX, скомпилированные с помощью `ptxas-blackwell -arch=sm_120`,
 запущены через libcuda (без nvcc, без CUDA runtime, без NVRM ioctl — только libcuda для
 контекста и памяти).
@@ -178,3 +178,8 @@ nvidia-smi | grep Driver
 3. Смотрите исходный [00-engine/PORTING_SM120.md](../../00-engine/PORTING_SM120.md) для деталей портирования
 
 Спасибо за интерес к GPU вычислениям! 🚀
+
+
+## Upstream SM120 research baseline / Базовая версия SM120
+
+[PR #132 porting notes](https://github.com/alesha-pro/llm.asm/blob/ac8685a0aa4b676d90ecd4ad006153501ab0cf0c/00-engine/PORTING_SM120.md) — pin `ac8685a0aa4b676d90ecd4ad006153501ab0cf0c` in a separate upstream checkout; build `make TARGET=nvidia-gb20x bin/asm-llm-gpu` from `00-engine`. RTX 5090 results are upstream-reported, not DragonNova RTX 5060 Ti measurements. Use Qwen3-0.6B-Q8_0.gguf and the documented llama.cpp verification procedure. Preserve the PTX path.
