@@ -38,12 +38,12 @@ jobs:
 
       - name: Enable KVM (if available)
         run: |
-          if [ -c /dev/kvm ]; then
+          if [ -c /dev/kvm ] && python3 -c 'import os; fd = os.open("/dev/kvm", os.O_RDWR); os.close(fd)' 2>/dev/null; then
             echo "ACCEL=kvm" >> $GITHUB_ENV
             echo "KVM available"
           else
             echo "ACCEL=tcg" >> $GITHUB_ENV
-            echo "KVM not available, using TCG"
+            echo "KVM not accessible, using TCG"
           fi
 
       - name: Check CPU features (AVX2, FMA, F16C needed)
@@ -127,7 +127,7 @@ jobs:
         if: always()
         run: |
           echo "## OS Boot Test Summary"
-          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED ✓' || echo 'FAILED ✗')"
+          echo "- **Status**: ${{ job.status }}"
           echo "- **Kernel**: build/asm-llm-os.elf"
           echo "- **Model**: Qwen3-0.6B Q8_0"
           echo "- **RAM**: 2G"
