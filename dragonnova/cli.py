@@ -206,6 +206,18 @@ def cmd_bench(args, passthrough):
     return 0
 
 
+def _cpu_features():
+    """Return the set of x86 CPU feature flags from /proc/cpuinfo (empty if unknown)."""
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("flags"):
+                    return set(line.split(":", 1)[1].split())
+    except OSError:
+        pass
+    return set()
+
+
 def cmd_doctor(args, passthrough):
     print(f"== {PROG} {VERSION} doctor ==")
     engine = find_engine()
@@ -214,6 +226,16 @@ def cmd_doctor(args, passthrough):
     print(f"  model  : {model or 'MISSING'}")
     cfg = load_config()
     print(f"  config : threads={cfg['threads']} ctx={cfg['ctx']} temp={cfg['temp']}")
+    feats = _cpu_features()
+    if feats:
+        has = lambda f: "yes" if f in feats else "no"
+        vnni = "avx512vnni" in feats or "avx_vnni" in feats
+        print(f"  cpu    : avx2={has('avx2')} fma={has('fma')} "
+              f"avx512={has('avx512f')} vnni={'yes' if vnni else 'no'}")
+        if vnni and "avx512f" in feats:
+            print("           -> batched prefill will use the AVX-512 VNNI kernel")
+        else:
+            print("           -> batched prefill uses the AVX2/FMA fallback")
     for tool in ["nasm", "ld", "objcopy"]:
         p = shutil.which(tool)
         print(f"  {'ok  ' if p else 'MISS'} {tool}" + (f" -> {p}" if p else ""))
