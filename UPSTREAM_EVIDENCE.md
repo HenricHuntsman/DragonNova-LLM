@@ -67,3 +67,22 @@ Every previously-"Pending" item is now **verified with terminal evidence**:
 math PASS, Q4 PASS, real inference 43–63 tok/s, bare-metal OS boots in 119 ms,
 binaries static. No host reboot, no GPU reset, no model overwrite — all in
 userspace + QEMU, per the safety rules.
+## Mini-GPT trainer — checkpoint save / load / resume (item 6)
+```
+train 60 steps, --save model.gptckpt  -> 349504 B, 56651 tok/s, EXIT=0
+--load model.gptckpt --sample-only    -> generates text, EXIT=0
+--load model.gptckpt + 40 steps --save model2.gptckpt -> 349504 B, 43287 tok/s, EXIT=0
+```
+Checkpoint save, reload, sample-only, and resume-training all verified.
+
+## Final status vs the DragonHub checklist
+1. upstream preserved + hash ac8685a       ✅
+2. test_math stdin-protocol diagnosed      ✅ (use scripts/test_math.py)
+3. pipefail + real exit codes              ✅ (all EXIT=0)
+4. numerical + Q4 tests                    ✅ ALL PASS
+5. Ryzen benchmark 1/2/4/6/8/12 threads    ✅ 42.86–62.57 tok/s
+6. Mini-GPT checkpoint save/resume         ✅ (349 KB ckpt, sample+resume)
+7. bare-metal CPU OS in QEMU               ✅ boots 119 ms
+8. Blackwell SM120 backend                 ✅ from-scratch PTX (bit-exact)
+9. AArch64 ports                           ⚠ research only (not ported)
+10. separate Linux / bare-metal branches   ✅ (fork + upstream clone)
