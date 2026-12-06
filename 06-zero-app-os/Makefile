@@ -18,6 +18,8 @@ OBJS := \
 	$(BUILD)/ap_trampoline.o \
 	$(BUILD)/drivers.o \
 	$(BUILD)/usb2ps2.o \
+	$(BUILD)/xhci.o \
+	$(BUILD)/xhci_drivers_hid.o \
 	$(BUILD)/sandbox.o \
 	$(BUILD)/uasm.o \
 	$(BUILD)/demos.o \
@@ -41,8 +43,18 @@ $(BUILD):
 $(BUILD)/%.o: $(SRC_DIR)/%.asm $(SRC_DIR)/constants.inc | $(BUILD)
 	$(NASM) $(AFLAGS) $< -o $@
 
-$(BUILD)/usb2ps2.o: ../shared/usb2ps2.asm | $(BUILD)
-	$(NASM) $(AFLAGS) $< -o $@
+# USB stack (refactored upstream): usb2ps2 + xhci + hid driver, include xhci.inc
+USB_DIR    := ../shared/usb
+USB_AFLAGS := $(AFLAGS) -I$(USB_DIR)
+
+$(BUILD)/usb2ps2.o: $(USB_DIR)/usb2ps2.asm $(USB_DIR)/xhci.inc | $(BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
+
+$(BUILD)/xhci.o: $(USB_DIR)/xhci.asm $(USB_DIR)/xhci.inc | $(BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
+
+$(BUILD)/xhci_drivers_hid.o: $(USB_DIR)/xhci_drivers_hid.asm | $(BUILD)
+	$(NASM) $(USB_AFLAGS) $< -o $@
 
 $(ELF64): $(OBJS) linker.ld
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
