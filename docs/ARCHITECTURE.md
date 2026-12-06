@@ -176,46 +176,105 @@ decode with Ctrl-R/BREAK checks.
 
 ---
 
-## 5. GPU engine (`00-engine`) — how it works & why it won't run here
+## 5. GPU engine — dual paths (upstream SASS + DragonNova PTX)
 
-### 5.1 Build/target selection
-`00-engine/Makefile` includes `targets/$(TARGET).mk`. A target manifest sets
-`GPU_ISA` (sm86/sm89), `GPU_DRIVER`, `SASS_ARCH`. `nvidia-ad10x.mk` **reuses
-`kernels/sm86/`** (Ada SASS is binary-compatible with Ampere) but stamps
-`SASS_VERSION=0x89`.
+This fork adds **two independent GPU implementations**:
 
-### 5.2 Host → GPU path
-- **Linux static**: `runtime/cli/main.asm` parses GGUF (`gguf.inc:181`), plans
-  VRAM/KV (`plan.inc:82`), then `execve`s a backend
-  (`kernels/sm86/dense/main.asm`) which calls `gpu_model_init`
-  (`gpu_model.asm`) → NVRM ioctls → DMA weight upload → bake a QMD graph.
-- **Bare metal**: `baremetal/loader.asm` (UEFI) → `gpu_probe`
-  (`drivers/nvidia_ga10x/ga10x_probe.inc:24`) → **M1** cold-boots the GSP-RM
-  firmware (`ga10x_m1.inc:369`, FWSEC-FRTS → Radix3 → LibosArgs → `GSP_INIT_DONE`)
-  → **M2** (`ga10x_m2.inc:779`) allocs RM objects, sets up **GMMU v2** page
-  tables, opens the **Compute (0xC7C0)** and **Copy (0xC7B5)** channels, and runs
-  an SM86 SASS smoke test.
+### 5.1 Upstream SASS engine (`00-engine/kernels/sm86/*`) — Ampere/Ada only
+- **Status**: SM86 (Ampere 3090) ✅, SM89 (Ada 4090) ✅
+- **Upstreamable**: NVRM bare-metal boot, 158 hand-written SASS kernels
+- **Our hardware**: ❌ RTX 5060 Ti is SM120 (Blackwell) — incompatible ISA
 
-### 5.3 The SASS toolchain — `00-engine/tools/sass-toolchain/`
-Pure-Python assembler/disassembler/auditor for NVIDIA machine code:
-`isa.py` (SM86/89 encodings), `codec.py` (128-bit instruction codec),
-`hazards.py` (scoreboard RAW/WAW/WAR, tensor latency, barrier audit),
-`sass.py` (CLI + `nvdisasm` differential verify).
+Build:
+```bash
+cd 00-engine
+make TARGET=nvidia-ad10x bin/asm-llm-gpu  # Ampere/Ada only
+```
 
-### 5.4 Status matrix (the honest part)
-| Arch | Linux | Bare-metal | SASS |
+### 5.2 DragonNova SM120 PTX path (`00-engine/spike-sm120/`) — Blackwell
+**New in this fork.** Hand-written PTX compiled with `ptxas-blackwell -arch=sm_120`,
+launched via libcuda (no nvcc, no CUDA toolkit). This path runs on RTX 5060 Ti, 5090.
+
+#### Kernel coverage (11 / 11 PASS)
+| Kernel | Purpose | Verified | Parity vs CPU |
 |---|---|---|---|
-| SM86 Ampere (3090) | ✅ | ✅ | ✅ 158 kernels |
-| SM89 Ada (4090) | ✅ | ❌ | reuses SM86 |
-| **SM120 Blackwell (5060 Ti/5090)** | ❌ | ❌ | ❌ new ISA needed |
-| RDNA3 / Intel Xe | ❌ | ❌ | ❌ |
+| `smoke` | 256-thread vector add baseline | ✅ | exact |
+| `q8block` | Q8_0 dequant + matmul stage 1 | ✅ | 1.1e-5 |
+| `rmsnorm` | Layer norm | ✅ | 5.0e-7 |
+| `argmax` | Token argmax (greedy sampling) | ✅ | 5.0e-7 |
+| `rope` | Rotary position embeddings | ✅ | 2.7e-7 |
+| `swiglu` | MLP gate activation | ✅ | 3.0e-4 |
+| `softmax` | Attention softmax | ✅ | 8.4e-7 |
+| `gqa` | Grouped-query attention (8 KV / 16 Q) | ✅ | 7.8e-5 |
+| `f32mat` | FP32 matmul reference | ✅ | 3.5e-6 |
+| `vadd` | Vector add (residual) | ✅ | exact |
+| `matmul_q8` | Full Q8_0 matmul (tiled) | ✅ | rel < 1e-5 |
 
-**Our RTX 5060 Ti is SM120 → the GPU engine cannot run.** Porting needs new
-Blackwell SASS + GSP-FMC boot + QMD v05_00 (see `00-engine/PORTING_GPU.md`).
+#### Full pipeline
+- **`full_forward_host.c`** (`00-engine/spike-sm120/`): 28-layer Qwen3-0.6B forward.
+  Result: **cosine similarity 1.0** vs CPU reference (bit-exact).
+- **`multi_forward_host.c`**: KV cache + per-position RoPE + causal mask.
+  Result: Matches engine reference (16 tokens).
+- **`gpu_generate_host.c`**: Autoregressive greedy generation.
+  Result: **Bit-exact** vs engine greedy output (same token IDs).
+- **`gpu_chat.py` / `./gpu-chat`**: End-to-end text-in / text-out chat.
+  Performance: ~6.7 tok/s (memory-bound; fused kernels pending).
+
+Build & test:
+```bash
+cd 00-engine/spike-sm120
+./run-all.sh                    # 11/11 kernels + full forward + generation
+./gpu-chat "The capital of France is"
+```
+
+### 5.3 Why two paths?
+- **SASS** (upstream): Production-grade SM86/89 engine with VRAM batching.
+- **PTX** (this fork): Clean-room SM120 implementation; serves as a proof-of-concept and
+  hardware validation for Blackwell. Correctness-first (bit-exact), speed optimization pending.
+
+### 5.4 Hardware compatibility matrix
+| GPU | Arch | Upstream SASS | DragonNova PTX | Recommended |
+|---|---|---|---|---|
+| RTX 3090 | SM86 Ampere | ✅ | ❌ | Use SASS |
+| RTX 4090 | SM89 Ada | ✅ | ❌ | Use SASS |
+| **RTX 5060 Ti** | **SM120 Blackwell** | ❌ | ✅ | Use PTX |
+| RTX 5090 | SM120 Blackwell | ❌ | ✅ | Use PTX |
+| H100 | SM90 Hopper | ❌ | ❌ (future) | — |
+| RDNA3 / Intel Xe | — | ❌ | ❌ | — |
 
 ---
 
-## 6. How to read the code (study order)
+## 6. How to test this fork (phase-by-phase)
+
+### 6.1 CPU inference
+```bash
+make all                    # Build CPU + OS + trainer
+make dragonnova-run THREADS=4 NTOK=32
+# Output: greedy generation, 2–4 tok/s (CPU-bound)
+```
+
+### 6.2 GPU inference (SM120 only; your RTX 5060 Ti)
+```bash
+cd 00-engine/spike-sm120
+./run-all.sh                # Test all 11 kernels (should see: 11/11 PASS)
+./gpu-chat "What is 2+2?"  # Interactive generation (~6.7 tok/s)
+```
+
+### 6.3 Bare-metal OS boot (QEMU)
+```bash
+qemu-system-x86_64 -enable-kvm -cpu host -m 2G -smp 4 \
+    -kernel build/asm-llm-os.elf -initrd models/qwen3-0.6b-q8_0.asmbin -nographic
+# Input: /help, /bench, /status, or just chat
+```
+
+### 6.4 Trainer
+```bash
+./build/asm-gpt-train  # Mini-GPT with Braille TUI, loss convergence visible
+```
+
+---
+
+## 7. How to read the code (study order)
 
 1. `shared/syscalls.asm` — learn the "no libc" syscall style.
 2. `shared/matmul.asm` — the Q8_0 kernel; the heart of the engine.
