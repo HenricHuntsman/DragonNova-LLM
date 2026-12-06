@@ -37,7 +37,7 @@ text → [tokenizer] → ids → [transformer forward] → logits → [sample] �
 | `01-qwen3-inference/` | Linux CLI `asm-llm` (Phase 1) | ✅ |
 | `02-baremetal-os/` | Bootable Multiboot CPU OS with a chat REPL (Phase 2) | ✅ (QEMU) |
 | `03-minigpt-train/` | From-scratch GPT trainer + Braille TUI (Phase 3) | ✅ |
-| `00-engine/` | **GPU** engine: SM86/SM89 SASS (Ampere/Ada); SM120 PTX (Blackwell, fork-only) | ✅ (PTX on RTX 5060 Ti) |
+| `00-engine/` | **GPU** engine: SASS (upstream SM86/SM89 and separate SM120 port); DragonNova SM120 PTX | ✅ (PTX on RTX 5060 Ti) |
 | `04..06` | Hypervisor / eBPF / zero-app OS experiments | research |
 | `dragonnova/` | Our config, theme, logo | — |
 | `scripts/` | Exporters, ISO builders, tests | — |
@@ -180,10 +180,10 @@ decode with Ctrl-R/BREAK checks.
 
 This fork adds **two independent GPU implementations**:
 
-### 5.1 Upstream SASS engine (`00-engine/kernels/sm86/*`) — Ampere/Ada only
+### 5.1 Upstream SASS engine (`00-engine/kernels/sm86/*`) — older Ampere/Ada builds; upstream SM120 available
 - **Status**: SM86 (Ampere 3090) ✅, SM89 (Ada 4090) ✅
 - **Upstreamable**: NVRM bare-metal boot, 158 hand-written SASS kernels
-- **Our hardware**: ❌ RTX 5060 Ti is SM120 (Blackwell) — incompatible ISA
+- **Our hardware**: RTX 5060 Ti is SM120; older binaries are incompatible, separate upstream SM120 build awaits local validation
 
 Build:
 ```bash
@@ -193,7 +193,7 @@ make TARGET=nvidia-ad10x bin/asm-llm-gpu  # Ampere/Ada only
 
 ### 5.2 DragonNova SM120 PTX path (`00-engine/spike-sm120/`) — Blackwell
 **New in this fork.** Hand-written PTX compiled with `ptxas-blackwell -arch=sm_120`,
-launched via libcuda (no nvcc, no CUDA toolkit). This path runs on RTX 5060 Ti, 5090.
+launched via libcuda (no nvcc, no CUDA toolkit). This path has reported RTX 5060 Ti results; RTX 5090 PTX testing is not established here.
 
 #### Kernel coverage (11 / 11 PASS)
 | Kernel | Purpose | Verified | Parity vs CPU |
@@ -212,13 +212,13 @@ launched via libcuda (no nvcc, no CUDA toolkit). This path runs on RTX 5060 Ti, 
 
 #### Full pipeline
 - **`full_forward_host.c`** (`00-engine/spike-sm120/`): 28-layer Qwen3-0.6B forward.
-  Result: **cosine similarity 1.0** vs CPU reference (bit-exact).
+  Result: **cosine similarity 1.0** vs CPU reference (not proof of bitwise equality).
 - **`multi_forward_host.c`**: KV cache + per-position RoPE + causal mask.
   Result: Matches engine reference (16 tokens).
 - **`gpu_generate_host.c`**: Autoregressive greedy generation.
   Result: **Bit-exact** vs engine greedy output (same token IDs).
 - **`gpu_chat.py` / `./gpu-chat`**: End-to-end text-in / text-out chat.
-  Performance: ~6.7 tok/s (memory-bound; fused kernels pending).
+  Performance: ~6.7 tok/s (bottleneck requires profiling; fused kernels pending).
 
 Build & test:
 ```bash
@@ -228,17 +228,17 @@ cd 00-engine/spike-sm120
 ```
 
 ### 5.3 Why two paths?
-- **SASS** (upstream): Production-grade SM86/89 engine with VRAM batching.
-- **PTX** (this fork): Clean-room SM120 implementation; serves as a proof-of-concept and
-  hardware validation for Blackwell. Correctness-first (bit-exact), speed optimization pending.
+- **SASS** (upstream): Upstream SM86/89 engine with VRAM batching.
+- **PTX** (this fork): Separately developed SM120 implementation; serves as a proof-of-concept and
+  hardware validation for Blackwell. Correctness-first, speed optimization pending.
 
 ### 5.4 Hardware compatibility matrix
 | GPU | Arch | Upstream SASS | DragonNova PTX | Recommended |
 |---|---|---|---|---|
 | RTX 3090 | SM86 Ampere | ✅ | ❌ | Use SASS |
 | RTX 4090 | SM89 Ada | ✅ | ❌ | Use SASS |
-| **RTX 5060 Ti** | **SM120 Blackwell** | ❌ | ✅ | Use PTX |
-| RTX 5090 | SM120 Blackwell | ❌ | ✅ | Use PTX |
+| RTX 5060 Ti | **SM120 Blackwell** | Pending local SASS validation | PTX reported working | Compare both |
+| RTX 5090 | SM120 Blackwell | Upstream validated | Not locally verified | Use upstream baseline |
 | H100 | SM90 Hopper | ❌ | ❌ (future) | — |
 | RDNA3 / Intel Xe | — | ❌ | ❌ | — |
 
@@ -288,3 +288,7 @@ Build & run:
 ./build.sh
 make dragonnova-run MODEL=models/qwen3-0.6b-q8_0.asmbin THREADS=4
 ```
+
+## Upstream SM120 research baseline / Базовая версия SM120
+
+[PR #132 porting notes](https://github.com/alesha-pro/llm.asm/blob/ac8685a0aa4b676d90ecd4ad006153501ab0cf0c/00-engine/PORTING_SM120.md) — pin `ac8685a0aa4b676d90ecd4ad006153501ab0cf0c` in a separate upstream checkout; build `make TARGET=nvidia-gb20x bin/asm-llm-gpu` from `00-engine`. RTX 5090 results are upstream-reported, not DragonNova RTX 5060 Ti measurements. Use Qwen3-0.6B-Q8_0.gguf and the documented llama.cpp verification procedure. Preserve the PTX path.
