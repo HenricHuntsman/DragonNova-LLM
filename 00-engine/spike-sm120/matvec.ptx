@@ -1,0 +1,73 @@
+// matvec.ptx — cache-friendly f32 matrix-vector on SM120.
+// out[n] = dot(A, B[n,:]) with B stored ROW-MAJOR [N,K] (contiguous per output row).
+// Unlike f32mat (B[k*N+n], column access, stride N), each 64B cache line here is
+// reused for 16 consecutive k iterations -> ~16x fewer memory transactions.
+.version 8.7
+.target sm_120
+.address_size 64
+
+.visible .entry matvec(
+    .param .u64 A,   // f32 [K]
+    .param .u64 B,   // f32 [N*K] row-major
+    .param .u64 C,   // f32 [N]
+    .param .u32 N,
+    .param .u32 K
+)
+{
+    .reg .u64 %a, %b, %c, %addr, %off;
+    .reg .u32 %N, %K, %idx, %n, %k, %t;
+    .reg .f32 %av, %bv, %acc, %prod;
+    .reg .f64 %accd, %prodd;
+    .reg .pred %p;
+
+    ld.param.u64 %a, [A];
+    ld.param.u64 %b, [B];
+    ld.param.u64 %c, [C];
+    ld.param.u32 %N, [N];
+    ld.param.u32 %K, [K];
+
+    mov.u32 %t, %ctaid.x;
+    mov.u32 %idx, %ntid.x;
+    mul.lo.u32 %idx, %t, %idx;
+    mov.u32 %t, %tid.x;
+    add.u32 %idx, %idx, %t;
+
+    setp.ge.u32 %p, %idx, %N;
+    @%p bra DONE;
+    mov.u32 %n, %idx;
+
+    mov.f64 %accd, 0.0;
+    mov.u32 %k, 0;
+LOOP:
+    setp.ge.u32 %p, %k, %K;
+    @%p bra LOOP_END;
+    // A[k]
+    cvt.u64.u32 %off, %k;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %a, %off;
+    ld.global.f32 %av, [%addr];
+    // B[n*K + k]  (row-major, contiguous in k)
+    mul.lo.u32 %t, %n, %K;
+    add.u32 %t, %t, %k;
+    cvt.u64.u32 %off, %t;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %b, %off;
+    ld.global.f32 %bv, [%addr];
+    mov.f32 %prod, %av;
+    mul.f32 %prod, %prod, %bv;
+    cvt.f64.f32 %prodd, %prod;
+    add.f64 %accd, %accd, %prodd;
+    add.u32 %k, %k, 1;
+    bra LOOP;
+LOOP_END:
+    cvt.rn.f32.f64 %acc, %accd;
+    cvt.u64.u32 %off, %n;
+    add.u64 %off, %off, %off;
+    add.u64 %off, %off, %off;
+    add.u64 %addr, %c, %off;
+    st.global.f32 [%addr], %acc;
+DONE:
+    ret;
+}

@@ -56,3 +56,12 @@ TEMP=0.8 TOPK=20 ./gpu-chat "..."          # top-20 then sample
 ```
 Greedy (TEMP=0) stays bit-exact with the CPU engine; sampling is reproducible
 (fixed RNG seed) so runs are deterministic.
+
+## Failed experiment: row-major `matvec` (kept for reference)
+`matvec.ptx` computes `out[n]=dot(A,B[n,:])` with row-major B, on the theory that
+f32mat's `B[k*N+n]` was cache-hostile. Measured: **no win** — f32mat is already
+coalesced across the `n` dimension (threads read contiguous `B[k*N+n]`) and hits
+~327 GB/s on the 620 MB LM head (1.9 ms). `matvec` is 2.7x slower there (5.1 ms,
+uncoalesced `n`). Correctness matches (3.8e-6) but it is not integrated. The real
+decode bottleneck is the M=1 memory-bound 28-layer forward, not the matmul layout;
+a genuine speedup needs batched/fused kernels (future work).
