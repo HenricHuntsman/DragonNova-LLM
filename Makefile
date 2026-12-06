@@ -456,3 +456,36 @@ install-check: install
 	@echo "== post-install check =="
 	"$(BINDIR)/dragonnova" version
 	"$(BINDIR)/dragonnova" doctor || true
+
+# ============================================================================
+# Distribution — build a relocatable, installable release tarball
+#   make dist            -> dist/dragonnova-2.1.0-x86_64.tar.gz (+ SHA256)
+#   The tarball contains a PREFIX-style tree (bin/lib/share) you can extract
+#   anywhere and run directly, or `make install` from.
+# ============================================================================
+DISTNAME := dragonnova-$(shell python3 -c 'import re;print(re.search(r"VERSION = \"([^\"]+)\"",open("dragonnova/cli.py").read()).group(1))' 2>/dev/null || echo 2.1.0)-x86_64
+DISTDIR  := dist/$(DISTNAME)
+
+.PHONY: dist dist-clean
+
+dist: $(TARGET)
+	@echo "Building distribution $(DISTNAME) ..."
+	rm -rf dist && mkdir -p "$(DISTDIR)/bin" "$(DISTDIR)/lib/dragonnova" \
+		"$(DISTDIR)/share/dragonnova/models" "$(DISTDIR)/share/man/man1" \
+		"$(DISTDIR)/share/bash-completion/completions" "$(DISTDIR)/share/zsh/site-functions"
+	cp dragonnova/cli.py            "$(DISTDIR)/lib/dragonnova/cli.py"
+	cp $(TARGET)                    "$(DISTDIR)/lib/dragonnova/asm-llm"
+	cp bin/dragonnova               "$(DISTDIR)/bin/dragonnova"
+	cp docs/dragonnova.1            "$(DISTDIR)/share/man/man1/dragonnova.1"
+	cp completion/dragonnova.bash   "$(DISTDIR)/share/bash-completion/completions/dragonnova"
+	cp completion/dragonnova.zsh    "$(DISTDIR)/share/zsh/site-functions/_dragonnova"
+	cp README.md LICENSE            "$(DISTDIR)/"
+	@if [ -f "$(MODEL)" ]; then cp "$(MODEL)" "$(DISTDIR)/share/dragonnova/models/"; fi
+	tar -C dist -czf "dist/$(DISTNAME).tar.gz" "$(DISTNAME)"
+	(cd dist && sha256sum "$(DISTNAME).tar.gz" > "$(DISTNAME).tar.gz.sha256")
+	@echo "Done: dist/$(DISTNAME).tar.gz"
+	@ls -lh "dist/$(DISTNAME).tar.gz" | awk '{print "  size:", $$5}'
+	@cat "dist/$(DISTNAME).tar.gz.sha256"
+
+dist-clean:
+	rm -rf dist
