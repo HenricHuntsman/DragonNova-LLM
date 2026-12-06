@@ -9,6 +9,8 @@
 New here? Read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (coding walkthrough),
 **[PROJECT.md](PROJECT.md)** (layout), and module docs:
 [cpu](docs/cpu.md) · [os](docs/os.md) · [gpu](docs/gpu.md).
+See **[ATTRIBUTION.md](ATTRIBUTION.md)** for the exact upstream-vs-DragonNova file breakdown
+(what is the original author's MIT work and what this fork adds).
 
 ---
 
