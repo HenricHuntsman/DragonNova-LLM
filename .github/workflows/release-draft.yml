@@ -1,0 +1,230 @@
+name: Release Draft
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  build-release:
+    name: Build Release Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      distname: ${{ steps.build.outputs.distname }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          TAG="${{ github.ref }}"
+          VERSION="${TAG#refs/tags/}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Release version: $VERSION"
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            nasm binutils file python3-numpy
+
+      - name: Build all phases
+        run: make all
+        timeout-minutes: 10
+
+      - name: Run build checks
+        run: make check-all
+
+      - name: Verify build artifacts
+        run: |
+          test -f build/asm-llm || { echo "ERROR: asm-llm not found"; exit 1; }
+          test -f build/asm-llm-os.elf || { echo "ERROR: asm-llm-os.elf not found"; exit 1; }
+          test -f build/asm-gpt-train || { echo "ERROR: asm-gpt-train not found"; exit 1; }
+          echo "✓ All build artifacts verified"
+
+      - name: Build distribution tarball
+        id: build
+        run: |
+          make dist
+          DISTNAME=$(ls dist/dragonnova-*.tar.gz | xargs basename | sed 's/.tar.gz//')
+          echo "distname=$DISTNAME" >> $GITHUB_OUTPUT
+          
+          ls -lh dist/
+          cat dist/*.sha256
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-artifacts
+          path: |
+            dist/dragonnova-*.tar.gz
+            dist/dragonnova-*.sha256
+            build/asm-llm
+            build/asm-llm-os.elf
+            build/asm-gpt-train
+          retention-days: 90
+
+  create-release:
+    name: Create GitHub Release
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: release-artifacts
+          path: ./release-files
+
+      - name: Create release notes
+        id: release-notes
+        run: |
+          cat > release-notes.md << 'EOF'
+          # DragonNova-LLM ${{ needs.build-release.outputs.version }}
+
+          Pure x86-64 assembly LLM inference engine and bare-metal OS.
+
+          ## What's Included
+
+          ### CPU Engine
+          - **asm-llm**: Static Linux ELF binary (12 KB) for Qwen3-0.6B inference
+          - **asm-llm-os.elf**: Bare-metal OS kernel for QEMU/KVM boot
+          - **asm-gpt-train**: Pure x86-64 mini-GPT training engine (32 KB)
+
+          ### Models (download separately)
+          ```bash
+          # Fetch Qwen3-0.6B:
+          make dragonnova-fetch
+          
+          # Run inference:
+          make dragonnova-run
+          
+          # Boot bare-metal OS:
+          make dragonnova-os-run
+          ```
+
+          ### Distribution Contents
+          ```
+          dragonnova-${{ needs.build-release.outputs.distname }}.tar.gz
+          ├── bin/dragonnova           # CLI wrapper
+          ├── lib/dragonnova/          # Engine binaries + Python CLI
+          ├── share/man/man1/          # Manual pages
+          ├── share/bash-completion/   # Shell completions
+          └── LICENSE + README
+          ```
+
+          ## Installation
+
+          ```bash
+          tar xzf dragonnova-*.tar.gz
+          cd dragonnova-*/
+          make install  # or: PREFIX=/opt/dragonnova make install
+          dragonnova doctor
+          ```
+
+          ## Features
+
+          - **CPU-first**: No GPU required; runs on commodity x86-64 hardware
+          - **Compact**: 12 KB inference binary + 22 KB bare-metal kernel
+          - **Fast**: AVX2/FMA optimized Q8_0 and Q4 kernels
+          - **Bare-metal**: QEMU bootable OS with framebuffer + USB + REPL
+          - **Training**: Gradient-based mini-GPT learner in pure assembly
+
+          ## Building from Source
+
+          ```bash
+          # Prerequisites: nasm, binutils, Python 3, QEMU (optional)
+          make all             # Build CPU engine + OS + trainer
+          make dragonnova-fetch # Download Qwen3-0.6B model
+          make dragonnova-run   # Run inference locally
+          make dragonnova-os-run # Boot OS in QEMU
+          ```
+
+          ## Documentation
+
+          - **docs/ARCHITECTURE.md** – System design overview
+          - **docs/cpu.md** – CPU inference engine
+          - **docs/os.md** – Bare-metal OS and QEMU boot
+          - **docs/gpu.md** – Legacy GPU support (SM86/SM90)
+          - **CONTRIBUTING.md** – Development guide
+
+          ## Verification
+
+          ```bash
+          # Verify SHA256 checksums:
+          sha256sum -c dragonnova-*.tar.gz.sha256
+          
+          # Verify multiboot kernel:
+          grub-file --is-x86-multiboot dragonnova-*/lib/dragonnova/asm-llm-os.elf
+          ```
+
+          ## License
+
+          See LICENSE file (dual MIT + Apache 2.0).
+
+          ---
+
+          **Built with**: nasm, GNU binutils, Python 3
+          EOF
+          
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ needs.build-release.outputs.version }}
+          name: DragonNova-LLM ${{ needs.build-release.outputs.version }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          files: |
+            release-files/dragonnova-*.tar.gz
+            release-files/dragonnova-*.sha256
+            release-files/asm-llm
+            release-files/asm-llm-os.elf
+            release-files/asm-gpt-train
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ needs.build-release.outputs.version }}
+          files: |
+            README.md
+            LICENSE
+            CONTRIBUTING.md
+
+  post-release:
+    name: Post-Release Tasks
+    needs: [build-release, create-release]
+    runs-on: ubuntu-latest
+    if: success()
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Release summary
+        run: |
+          cat << EOF
+          
+          ✓ Release ${{ needs.build-release.outputs.version }} published
+          
+          **Artifacts uploaded:**
+          - dragonnova-${{ needs.build-release.outputs.distname }}.tar.gz
+          - dragonnova-${{ needs.build-release.outputs.distname }}.tar.gz.sha256
+          - CPU engine, OS kernel, trainer binaries
+          
+          **Next steps:**
+          1. Download from: https://github.com/${{ github.repository }}/releases/tag/${{ needs.build-release.outputs.version }}
+          2. Verify: sha256sum -c dragonnova-*.tar.gz.sha256
+          3. Install: tar xzf dragonnova-*.tar.gz && cd dragonnova-* && make install
+          4. Test: dragonnova doctor && dragonnova run --raw -p "Hello world"
+          
+          EOF

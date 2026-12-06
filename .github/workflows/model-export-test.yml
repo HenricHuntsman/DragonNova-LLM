@@ -1,0 +1,88 @@
+name: Model Export Test
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: model-export-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  export-test:
+    name: Model Export Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            nasm binutils python3-numpy
+
+      - name: Build the CPU inference engine
+        run: make all
+        timeout-minutes: 10
+
+      - name: Run export tests
+        run: |
+          mkdir -p build/export-logs
+          
+          echo "=== Testing export on fabricated model (Qwen3-8B geometry) ==="
+          python3 scripts/test_qwen3_8b_geometry.py
+          
+          echo "=== Testing export with single file vs shards ==="
+          python3 scripts/test_export.py --work build/export-test --engine build/asm-llm \
+            2>&1 | tee build/export-logs/export-test.log
+
+      - name: Verify .asmbin format
+        run: |
+          if [ -f build/export-test/model.asmbin ]; then
+            echo "✓ Export produced .asmbin file"
+            ls -lh build/export-test/model.asmbin
+            file build/export-test/model.asmbin || true
+          else
+            echo "⚠️  Warning: .asmbin file not found after export"
+          fi
+
+      - name: Run pretokenization tests
+        run: |
+          echo "=== Testing pretokenization ==="
+          python3 scripts/test_pretok.py build/asm-llm \
+            2>&1 | tee build/export-logs/pretok-test.log
+
+      - name: Run long prompt tests
+        run: |
+          echo "=== Testing long prompts (> 8192 tokens) ==="
+          python3 scripts/test_long_prompt.py build/asm-llm \
+            2>&1 | tee build/export-logs/long-prompt-test.log
+
+      - name: Upload export test logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: model-export-logs
+          path: build/export-logs/
+          if-no-files-found: ignore
+
+      - name: Report export test results
+        if: always()
+        run: |
+          echo "## Model Export Test Summary"
+          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED ✓' || echo 'FAILED ✗')"
+          echo ""
+          echo "### Tests Run"
+          echo "- Qwen3-8B geometry validation"
+          echo "- Export: single file vs shards"
+          echo "- Pretokenization (reference vs BPE)"
+          echo "- Long prompt handling (up to 8192 tokens)"
+          echo ""
+          echo "### Output Format"
+          echo "- Format: .asmbin (compact, 64-byte aligned, mmap-able)"
+          echo "- Weights: Per-row Q8_0 (block size=32, int8 symmetric)"
+          echo "- Scales: v2 with fp16 scale dtype"

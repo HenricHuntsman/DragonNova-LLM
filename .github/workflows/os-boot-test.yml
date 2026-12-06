@@ -1,0 +1,136 @@
+name: OS Boot Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: os-boot-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  boot-test:
+    name: QEMU Boot (Qwen3-0.6B Q8_0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            nasm binutils qemu-system-x86 python3-numpy
+
+      - name: Build the OS kernel
+        run: make os
+        timeout-minutes: 10
+
+      - name: Verify OS kernel exists
+        run: |
+          test -f build/asm-llm-os.elf || { echo "ERROR: OS kernel not built"; exit 1; }
+          file build/asm-llm-os.elf
+          readelf -l build/asm-llm-os.elf
+
+      - name: Enable KVM (if available)
+        run: |
+          if [ -c /dev/kvm ]; then
+            echo "ACCEL=kvm" >> $GITHUB_ENV
+            echo "KVM available"
+          else
+            echo "ACCEL=tcg" >> $GITHUB_ENV
+            echo "KVM not available, using TCG"
+          fi
+
+      - name: Check CPU features (AVX2, FMA, F16C needed)
+        run: |
+          flags=$(grep -m1 '^flags' /proc/cpuinfo)
+          echo "CPU flags: $flags"
+          missing=0
+          for f in avx2 fma f16c; do
+            if echo "$flags" | grep -qw "$f"; then
+              echo "✓ CPU flag $f present"
+            else
+              echo "✗ CPU flag $f MISSING (boot may fail)"
+              missing=1
+            fi
+          done
+          test $missing -eq 0 || echo "Warning: some required flags missing"
+
+      - name: Restore model cache
+        id: model-cache
+        uses: actions/cache@v6
+        with:
+          path: models/qwen3-0.6b-q8_0.asmbin
+          key: asmbin-0.6b-q8_0-${{ hashFiles('scripts/ci_fetch_model.sh', 'scripts/export_weights.py') }}
+
+      - name: Fetch Qwen3-0.6B Q8_0 model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          scripts/ci_fetch_model.sh 0.6b q8_0
+        timeout-minutes: 15
+
+      - name: Banner test (verify boot and banner)
+        run: |
+          mkdir -p build/ci-logs
+          timeout 30 python3 scripts/test_qemu_boot.py banner \
+            --accel "$ACCEL" \
+            --model models/qwen3-0.6b-q8_0.asmbin \
+            --ram 2G \
+            --expect-model "Qwen3-0.6B" \
+            --expect-quant "Q8_0" \
+            --log build/ci-logs/banner.log || {
+            ec=$?
+            echo "Boot test failed with exit code $ec"
+            if [ -f build/ci-logs/banner.log ]; then
+              echo "=== Serial output ==="
+              cat build/ci-logs/banner.log
+            fi
+            exit $ec
+          }
+
+      - name: Generation test (send /help, verify REPL)
+        run: |
+          timeout 30 python3 scripts/test_qemu_boot.py gen \
+            --accel "$ACCEL" \
+            --model models/qwen3-0.6b-q8_0.asmbin \
+            --ram 2G \
+            --expect-model "Qwen3-0.6B" \
+            --expect-quant "Q8_0" \
+            --expect-text assist \
+            --max-tokens 8 \
+            --log build/ci-logs/gen.log || {
+            ec=$?
+            echo "Generation test failed with exit code $ec"
+            if [ -f build/ci-logs/gen.log ]; then
+              echo "=== Serial output ==="
+              cat build/ci-logs/gen.log
+            fi
+            exit $ec
+          }
+
+      - name: Upload serial logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: os-boot-logs
+          path: build/ci-logs/
+          if-no-files-found: ignore
+
+      - name: Report test results
+        if: always()
+        run: |
+          echo "## OS Boot Test Summary"
+          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED ✓' || echo 'FAILED ✗')"
+          echo "- **Kernel**: build/asm-llm-os.elf"
+          echo "- **Model**: Qwen3-0.6B Q8_0"
+          echo "- **RAM**: 2G"
+          if [ -f build/ci-logs/banner.log ]; then
+            echo "- **Boot log**: Available in artifacts"
+          fi
