@@ -75,3 +75,13 @@ x 28 = ~17ms/token just in serial norm latency. A genuine speedup needs a
 **parallel rmsnorm** (256 threads/block + warp reduction) and parallel gqa — the
 next real engineering step. The M=1 matmuls are already near bandwidth; the
 serial elementwise kernels dominate.
+
+## Parallel rmsnorm attempt (also no win, reverted)
+A parallel `rmsnorm_par` (1024 threads + block reduction, replacing the serial
+1-thread norm) was implemented and integrated. It was **buggy** (wrong tokens) and
+gave **no speedup** (20.02s vs 19.69s / 128 tok) — so serial rmsnorm was NOT the
+bottleneck either. Combined with the matvec and batched-norm results, the ~160ms/token
+is dominated by M=1 memory latency across ~476 small kernels/token, not any single
+kernel. A real speedup needs profiler-guided fusion (CUDA-graph-style launch batching
++ fused epilogues), which is research-grade future work. The GPU path remains a
+correctness showcase; CPU (60 tok/s) and Ollama (100 tok/s) are the practical engines.
