@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# bin/dragonnova — entry point for the DragonNova-LLM CLI.
+# Resolves cli.py whether run from the checkout (bin/../dragonnova/cli.py)
+# or installed (PREFIX/bin/../lib/dragonnova/cli.py).
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+for c in \
+  "$HERE/../dragonnova/cli.py" \
+  "$HERE/../lib/dragonnova/cli.py" \
+  "/usr/local/lib/dragonnova/cli.py" \
+  "/usr/lib/dragonnova/cli.py"; do
+  if [[ -f "$c" ]]; then exec python3 "$c" "$@"; fi
+done
+echo "dragonnova: cannot locate cli.py" >&2; exit 2

@@ -55,6 +55,20 @@ dominates at ~6.7 tok/s. Real speedups need fused/batched matmul kernels — fut
 
 ## Quick start
 
+### Install as a real Linux CLI
+```bash
+make install                       # -> /usr/local (bin/dragonnova, lib, man page, model)
+dragonnova doctor                  # engine + model + toolchain check
+dragonnova run --raw -p "The capital of France is" -n 32
+dragonnova chat -t 2               # interactive multi-turn
+dragonnova bench                   # decode tok/s across 1/2/4/6/8/12 threads
+sudo make uninstall                # remove (keeps per-user models)
+```
+`make install PREFIX=/opt/dn` or `DESTDIR=/tmp/stage` for packaging. The CLI is
+stdlib-only Python; the engine is the statically-linked `asm-llm` binary. Config
+lives in `~/.config/dragonnova/config`; models in `~/.local/share/dragonnova/`.
+See `man dragonnova`.
+
 ### CPU (pure assembly, no emulator)
 ```bash
 make all                 # builds build/asm-llm, asm-llm-os.elf, asm-gpt-train

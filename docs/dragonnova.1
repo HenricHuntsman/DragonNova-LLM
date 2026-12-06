@@ -1,0 +1,111 @@
+.TH DRAGONNOVA 1 "2026-12-06" "dragonnova 2.1.0" "User Commands"
+.SH NAME
+dragonnova \- command-line interface for the DragonNova-LLM assembly engine
+.SH SYNOPSIS
+.B dragonnova
+.I command
+[\fIoptions\fR] [\fB\-\-\fR \fIengine-args\fR]
+.SH DESCRIPTION
+.B dragonnova
+is a dependency-free (Python 3 standard library only) front-end for the
+DragonNova-LLM engine, a pure x86-64 assembly (zero-libc, statically linked)
+Qwen3-0.6B Q8_0 inference engine. It locates the engine binary and model,
+applies configuration, and runs inference on the CPU.
+.SH COMMANDS
+.TP
+.B run
+Generate text from a prompt. Options:
+.TP
+\fB\-p\fR, \fB\-\-prompt\fR \fItext\fR
+Prompt text.
+.TP
+\fB\-n\fR \fIN\fR
+Maximum tokens to generate.
+.TP
+\fB\-t\fR, \fB\-\-threads\fR \fIN\fR
+CPU thread count (default 4, or $DRAGONNOVA_THREADS).
+.TP
+\fB\-c\fR, \fB\-\-ctx\fR \fIN\fR
+Context / KV-cache length.
+.TP
+\fB\-\-raw\fR
+Do not wrap the prompt in the Qwen3 chat template.
+.TP
+\fB\-\-think\fR
+Enable Qwen3 \fI<think>\fR reasoning mode.
+.TP
+\fB\-\-temp\fR, \fB\-\-temperature\fR \fIF\fR
+Sampling temperature (0 = greedy).
+.TP
+\fB\-\-topp\fR \fIF\fR
+Top-p threshold.
+.TP
+\fB\-\-seed\fR \fIN\fR
+PRNG seed.
+.TP
+\fB\-\-tokens\fR \fIcsv\fR
+Pass exact comma-separated token IDs.
+.TP
+\fB\-\-pretok\fR
+Pre-tokenize like the Qwen tokenizer before BPE.
+.TP
+\fB\-\-no-batch\fR
+Prefill token by token.
+.TP
+\fB\-\-\fR \fIengine-args\fR
+Everything after \fB\-\-\fR is passed verbatim to the engine.
+.TP
+.B chat
+Interactive multi-turn chat (same options as \fBrun\fR; preserves the KV cache).
+.TP
+.B bench
+Benchmark decode speed across 1,2,4,6,8,12 threads (128 tokens each).
+.TP
+.B doctor
+Report engine, model, config and toolchain status.
+.TP
+.B models
+List installed .asmbin models.
+.TP
+.B version
+Print the version.
+.SH ENVIRONMENT
+.TP
+.B DRAGONNOVA_ENGINE
+Path to the engine binary.
+.TP
+.B DRAGONNOVA_MODEL
+Path to the .asmbin model.
+.TP
+.B DRAGONNOVA_THREADS
+Default thread count.
+.TP
+.B DRAGONNOVA_CTX
+Default context length.
+.TP
+.B DRAGONNOVA_TEMP, DRAGONNOVA_TOPP, DRAGONNOVA_SEED
+Default sampling parameters.
+.TP
+.B DRAGONNOVA_DATA
+Extra data directory to search for models.
+.SH FILES
+.TP
+.I ~/.config/dragonnova/config
+KEY=VALUE configuration (threads, ctx, temp, topp, seed). Environment variables
+take precedence.
+.TP
+.I ~/.local/share/dragonnova/models/
+Per-user model directory.
+.SH EXIT STATUS
+0 success, 1 usage error, 2 engine or model missing, 3 engine failure.
+.SH EXAMPLES
+.TP
+dragonnova run --raw -p "The capital of France is" -n 32
+.TP
+dragonnova chat -t 2
+.TP
+dragonnova bench
+.TP
+dragonnova doctor
+.SH SEE ALSO
+The DragonNova-LLM README and docs/ARCHITECTURE.md.

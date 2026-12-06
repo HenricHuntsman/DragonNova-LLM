@@ -383,6 +383,9 @@ help:
 	@echo "  make dragonnova-fetch download+export Qwen3-0.6B"
 	@echo "  make test-q4          Q4 matmul vs NumPy"
 	@echo "  make check-all        build + verify all phases"
+	@echo "  make install          install CLI (PREFIX=/usr/local, DESTDIR= for packaging)"
+	@echo "  make uninstall        remove installed CLI"
+	@echo "  ./bin/dragonnova ...  run the CLI (run|chat|bench|doctor|models|version)"
 	@echo
 	@echo "GPU (needs Ampere/Ada; NOT our SM120): make -C 00-engine TARGET=nvidia-ga10x"
 	@echo "Docs: docs/ARCHITECTURE.md (start here), docs/cpu.md, docs/os.md, docs/gpu.md"
@@ -404,3 +407,46 @@ cpu: all
 gpu-legacy:
 	@echo "GPU engine is legacy here (SM120 unsupported). See docs/gpu.md."
 	@echo "On Ampere/Ada: make -C 00-engine TARGET=nvidia-ga10x"
+
+# ============================================================================
+# Install / uninstall — real Linux CLI package
+#   make install                 -> /usr/local (bin, lib, share, man)
+#   make install PREFIX=/opt/dn  -> /opt/dn
+#   make install DESTDIR=/tmp/stage PREFIX=/usr  (packaging)
+#   sudo make install            (system-wide)
+# ============================================================================
+PREFIX  ?= /usr/local
+DESTDIR ?=
+BINDIR  := $(DESTDIR)$(PREFIX)/bin
+LIBDIR  := $(DESTDIR)$(PREFIX)/lib/dragonnova
+DATADIR := $(DESTDIR)$(PREFIX)/share/dragonnova
+MANDIR  := $(DESTDIR)$(PREFIX)/share/man/man1
+
+.PHONY: install uninstall install-check
+
+install: $(TARGET)
+	@echo "Installing DragonNova-LLM CLI to $(DESTDIR)$(PREFIX) ..."
+	install -d "$(BINDIR)" "$(LIBDIR)" "$(DATADIR)/models" "$(MANDIR)"
+	install -m 0755 dragonnova/cli.py "$(LIBDIR)/cli.py"
+	install -m 0755 $(TARGET)          "$(LIBDIR)/asm-llm"
+	install -m 0755 bin/dragonnova   "$(BINDIR)/dragonnova"
+	install -m 0644 docs/dragonnova.1 "$(MANDIR)/dragonnova.1"
+	@if [ -f "$(MODEL)" ]; then \
+	  echo "  bundling model $(MODEL)"; \
+	  install -m 0644 "$(MODEL)" "$(DATADIR)/models/"; \
+	else echo "  (no model bundled; run: make dragonnova-fetch)"; fi
+	@echo "Installed. Try: dragonnova doctor && dragonnova run --raw -p 'Hello'"
+
+uninstall:
+	@echo "Removing DragonNova-LLM CLI from $(DESTDIR)$(PREFIX) ..."
+	rm -f  "$(BINDIR)/dragonnova"
+	rm -rf "$(LIBDIR)"
+	rm -f  "$(MANDIR)/dragonnova.1"
+	rm -f  "$(DATADIR)/models/qwen3-0.6b-q8_0.asmbin"
+	-rmdir  "$(DATADIR)/models" "$(DATADIR)" 2>/dev/null || true
+	@echo "Done (per-user models in ~/.local/share/dragonnova were kept)."
+
+install-check: install
+	@echo "== post-install check =="
+	"$(BINDIR)/dragonnova" version
+	"$(BINDIR)/dragonnova" doctor || true
