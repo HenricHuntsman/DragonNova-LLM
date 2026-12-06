@@ -3,18 +3,17 @@
 ## Overview
 
 This fork provides **two independent GPU inference paths**:
-1. **Upstream SASS** (`00-engine/kernels/sm86/*`) — Ampere (SM86) & Ada (SM89) only
+1. **Upstream SASS** (`00-engine/kernels/sm86/*`) — Ampere (SM86), Ada (SM89); upstream Linux dense-Qwen3 SM120 port available
 2. **DragonNova PTX** (`00-engine/spike-sm120/`) — Blackwell (SM120) only
 
-Both run LLMs with **no CUDA toolkit, no driver shim, no libc** — just libcuda for
-device management. SASS is hand-assembled machine code; PTX is hand-written and
+Upstream native SASS uses direct driver interfaces without libcuda; DragonNova PTX uses libcuda and an assembler at build time. SASS is hand-assembled machine code; PTX is hand-written and
 compiled with `ptxas-blackwell -arch=sm_120`.
 
 ---
 
 ## Upstream SASS engine (`00-engine/kernels/sm86/`)
 
-Runs on Ampere (RTX 3090) and Ada (RTX 4090). Cannot run on Blackwell.
+The older SM86/SM89 binaries do not run on Blackwell. Upstream now provides a separate SM120 build for Linux dense-Qwen3, validated on RTX 5090 ([porting notes](https://github.com/alesha-pro/llm.asm/blob/ac8685a0aa4b676d90ecd4ad006153501ab0cf0c/00-engine/PORTING_SM120.md)). RTX 5060 Ti SASS validation remains pending.
 
 ### Layout
 | Path | Job |
@@ -36,7 +35,7 @@ Runs on Ampere (RTX 3090) and Ada (RTX 4090). Cannot run on Blackwell.
   firmware (`FWSEC-FRTS → Radix3 → GSP_INIT_DONE`) → **M2** RM allocation, GMMU v2
   setup, channel open (`0xC7C0` compute / `0xC7B5` copy), SM86 smoke test.
 
-### Build (Ampere/Ada only)
+### Build (older Ampere/Ada builds; upstream SM120 available)
 ```bash
 cd 00-engine
 make TARGET=nvidia-ga10x bin/asm-llm-gpu  # 3090 / 4090
@@ -46,7 +45,7 @@ make TARGET=nvidia-ga10x bin/asm-llm-gpu  # 3090 / 4090
 
 ## DragonNova SM120 PTX path (`00-engine/spike-sm120/`)
 
-**New in this fork.** Clean-room PTX implementation for Blackwell (RTX 5060 Ti, 5090).
+**New in this fork.** Separately developed PTX implementation for Blackwell (RTX 5060 Ti reported; other GPUs require testing).
 Hand-written kernels in PTX assembly, compiled with `ptxas-blackwell -arch=sm_120`,
 launched via libcuda (no nvcc, no CUDA runtime, no NVRM ioctls — just libcuda for
 context & memory).
@@ -71,7 +70,7 @@ context & memory).
 
 - **Full 28-layer forward** (`full_forward_host.c`): Loads Qwen3-0.6B weights into VRAM,
   runs all 28 transformer layers via PTX kernels.
-  Result: **cosine similarity 1.0** vs CPU reference (bit-exact forward pass).
+  Result: **cosine similarity 1.0** vs CPU reference (not proof of bitwise equality).
 
 - **Multi-token + KV cache** (`multi_forward_host.c`): 1 prefill + 16 decode tokens,
   paged KV cache (32 tokens/block), per-position RoPE, causal mask.
@@ -82,7 +81,7 @@ context & memory).
   Result: **Bit-exact** vs engine greedy output (identical token IDs, same logits seed).
 
 - **Text-in / text-out chat** (`gpu_chat.py` / `./gpu-chat`): End-to-end chat interface.
-  Performance: ~6.7 tok/s (memory-bound; fused kernels pending optimization).
+  Performance: ~6.7 tok/s (bottleneck requires profiling; fused kernels pending optimization).
 
 ### Build & test
 ```bash
@@ -111,11 +110,11 @@ cd 00-engine/spike-sm120
 
 | Aspect | Upstream SASS | DragonNova PTX |
 |---|---|---|
-| **GPU support** | SM86 (3090), SM89 (4090) | SM120 (5060 Ti, 5090) |
-| **Maturity** | Production (158 kernels) | Proof-of-concept (11 kernels) |
-| **Performance** | Optimized (tiled matmul, VRAM batching) | Unoptimized (6.7 tok/s, memory-bound) |
+| **GPU support** | SM86/SM89; upstream SM120 dense-Qwen3 | SM120 (5060 Ti reported) |
+| **Maturity** | Established upstream implementation | Proof-of-concept (11 kernels) |
+| **Performance** | Optimized (tiled matmul, VRAM batching) | Unoptimized (6.7 tok/s, bottleneck requires profiling) |
 | **Code style** | Hand-assembled SASS (ISA-specific) | Hand-written PTX (portable across SM120) |
-| **Purpose** | Full-featured inference engine | Blackwell validation + clean-room prototype |
+| **Purpose** | Full-featured inference engine | Blackwell validation + experimental prototype |
 | **Next steps** | Fused kernels, batched prefill, MoE | Fused matmul, bandwidth optimization |
 
 ---
@@ -126,8 +125,8 @@ cd 00-engine/spike-sm120
 |---|---|---|---|---|
 | RTX 3090 | SM86 | ✅ | ❌ | Use SASS |
 | RTX 4090 | SM89 | ✅ | ❌ | Use SASS |
-| **RTX 5060 Ti** | **SM120** | ❌ | ✅ | Use PTX |
-| RTX 5090 | SM120 | ❌ | ✅ | Use PTX |
+| RTX 5060 Ti | **SM120** | Pending local SASS validation | PTX reported working | Compare both |
+| RTX 5090 | SM120 | Upstream validated | Not locally verified | Use upstream baseline |
 | H100 | SM90 | ❌ | ❌ (future) | — |
 | RDNA3 / Intel Xe | — | ❌ | ❌ | — |
 
@@ -139,3 +138,8 @@ cd 00-engine/spike-sm120
 - **DragonNova PTX path**: This fork's `00-engine/spike-sm120/`
 - **Blackwell ISA**: NVIDIA Blackwell Architecture (compute capability 12.0, SM120)
 - **PTX documentation**: https://docs.nvidia.com/cuda/parallel-thread-execution/
+
+
+## Upstream SM120 research baseline / Базовая версия SM120
+
+[PR #132 porting notes](https://github.com/alesha-pro/llm.asm/blob/ac8685a0aa4b676d90ecd4ad006153501ab0cf0c/00-engine/PORTING_SM120.md) — pin `ac8685a0aa4b676d90ecd4ad006153501ab0cf0c` in a separate upstream checkout; build `make TARGET=nvidia-gb20x bin/asm-llm-gpu` from `00-engine`. RTX 5090 results are upstream-reported, not DragonNova RTX 5060 Ti measurements. Use Qwen3-0.6B-Q8_0.gguf and the documented llama.cpp verification procedure. Preserve the PTX path.
