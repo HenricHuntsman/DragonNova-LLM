@@ -2,6 +2,9 @@
 
 **Beyond the stock engine. A pure x86-64 assembly LLM stack, rebuilt for *our* silicon.**
 
+🌍 **Language Support:**
+[🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [All Languages](docs/LANGUAGES.md)
+
 > DragonNova's own fork of [`alesha-pro/llm.asm`](https://github.com/alesha-pro/llm.asm)
 > (MIT, original author credited). Same zero-bloat philosophy — but every number
 > below was **measured on this machine**, not copied from a spec sheet.
