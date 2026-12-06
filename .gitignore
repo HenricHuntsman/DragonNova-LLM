@@ -32,3 +32,6 @@ __pycache__/
 # spike-sm120 host binaries / cubins
 00-engine/spike-sm120/*_host
 00-engine/spike-sm120/*.cubin
+
+# release tarballs (build with make dist, do not commit)
+dist/
