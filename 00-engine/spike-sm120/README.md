@@ -47,3 +47,12 @@ GPU SM120 generation (RTX 5060 Ti): ~6.7 tok/s marginal — CORRECTNESS mileston
   M=1 forward dominates (~196 tiny kernel launches/token, memory-bound). Real
   speedups need fused/batched matmul kernels (future work).
 Numerical tests: scripts/test_math.py ALL PASS (<1e-6); make test-q4 ALL PASS.
+
+## Sampling (temperature / top-k)
+`gpu_generate_host` supports `TEMP` (0 = greedy, default) and `TOPK` (0 = off):
+```
+TEMP=0.8 ./gpu-chat "Once upon a time"     # sampled
+TEMP=0.8 TOPK=20 ./gpu-chat "..."          # top-20 then sample
+```
+Greedy (TEMP=0) stays bit-exact with the CPU engine; sampling is reproducible
+(fixed RNG seed) so runs are deterministic.

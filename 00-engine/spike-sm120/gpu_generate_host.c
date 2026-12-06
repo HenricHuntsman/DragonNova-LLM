@@ -35,6 +35,9 @@ static float* deq_q8(FILE*f,uint64_t off,int M,int K){
 int main(int argc,char**argv){
     if(argc<9){fprintf(stderr,"usage: %s model layers f32mat mlp gqa vadd GEN tok1 [tok2 ...]\n",argv[0]);return 2;}
     int GEN=atoi(argv[7]);
+    float TEMP=atof(getenv("TEMP")?getenv("TEMP"):"0");   // 0 = greedy
+    float TOPK=(float)atof(getenv("TOPK")?getenv("TOPK"):"0"); // 0 = off
+    unsigned long long rng=0x9e3779b97f4a7c15ULL;
     int S=argc-8; int *prompt=malloc(S*sizeof(int));
     for(int i=0;i<S;i++) prompt[i]=atoi(argv[8+i]);
     int maxseq=S+GEN;
@@ -97,6 +100,7 @@ int main(int argc,char**argv){
     for(int v=0;v<VOCAB;v++)for(int k=0;k<DIM;k++) embT[(size_t)k*VOCAB+v]=emb[(size_t)v*DIM+k];
     CUdeviceptr dEmbT,dlogits; CK(cuMemAlloc(&dEmbT,(size_t)VOCAB*DIM*4)); CK(cuMemcpyHtoD(dEmbT,embT,(size_t)VOCAB*DIM*4)); free(embT);
     CK(cuMemAlloc(&dlogits,VOCAB*4)); float *logits=malloc(VOCAB*4);
+    float *probs=malloc(VOCAB*4); // sampling scratch (TEMP>0)
     free(emb); // LM head now runs on GPU via dEmbT; host copy no longer needed
 
     // per-position rope tables
@@ -154,7 +158,25 @@ int main(int argc,char**argv){
         { unsigned M=1,K=DIM,N=VOCAB; void*pp[]={&dh,&dEmbT,&dlogits,&M,&N,&K}; CK(cuLaunchKernel(fmat,(VOCAB+255)/256,1,1,256,1,1,0,0,pp,0)); }
         CK(cuMemcpyDtoH(logits,dlogits,VOCAB*4));
         int best=0; float bv=-1e30f;
-        for(int v=0;v<VOCAB;v++){ if(logits[v]>bv){bv=logits[v];best=v;} }
+        if(TEMP>0.0f){
+            // temperature softmax + optional top-k, then multinomial sample
+            float mx=-1e30f; for(int v=0;v<VOCAB;v++) if(logits[v]>mx) mx=logits[v];
+            float sum=0; for(int v=0;v<VOCAB;v++){ probs[v]=expf((logits[v]-mx)/TEMP); sum+=probs[v]; }
+            if(TOPK>0){
+                // TOPK-th largest prob threshold via selection (logits as scratch), O(TOPK*VOCAB)
+                memcpy(logits,probs,VOCAB*4); float thr=-1e30f;
+                for(int t=0;t<(int)TOPK;t++){ float mx=-1e30f; int mi=-1;
+                    for(int v=0;v<VOCAB;v++) if(logits[v]>mx){mx=logits[v];mi=v;}
+                    thr=mx; if(mi>=0) logits[mi]=-1e30f; }
+                sum=0; for(int v=0;v<VOCAB;v++){ if(probs[v]<thr) probs[v]=0; else sum+=probs[v]; }
+            }
+            rng^=rng<<13; rng^=rng>>7; rng^=rng<<17;
+            float r=(float)((rng>>11)*(1.0/9007199254740992.0))*sum, acc=0; best=VOCAB-1;
+            for(int v=0;v<VOCAB;v++){ acc+=probs[v]; if(acc>=r){ best=v; break; } }
+        } else {
+            for(int v=0;v<VOCAB;v++){ if(logits[v]>bv){bv=logits[v];best=v;} }
+        }
+        if(TEMP>0.0f) bv=logits[best];
         free(hf);
         if(pos>=S){ gen[pos-S]=best; printf("  gen[%d] = %d (logit %.3f)\n",pos-S,best,bv); }
         else printf("  prefill pos %d (tok %d) -> next %d\n",pos,tok_in,best);
