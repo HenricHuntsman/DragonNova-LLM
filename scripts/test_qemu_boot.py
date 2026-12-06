@@ -2,7 +2,7 @@
 """
 QEMU boot smoke test for the asm-llm bare-metal OS (Phase 2), driven over serial.
 
-  banner   : boot, wait for the first `asm-llm> ` prompt, check the banner.
+  banner   : boot, wait for the first `DragonNova> ` (or `asm-llm> `) prompt, check the banner.
   gen      : boot with a batch prompt (prompt=... shutdown=1), check the banner,
              the generated text and the prefill/decode stats lines.
   single   : check that the one-session help omits session commands.
@@ -29,6 +29,10 @@ import time
 BANNER_RE = re.compile(
     rb"Model\s*:\s*(Qwen3-[0-9.]+B) (Q(?:8_0|4_0|4_K)(?:-all|-mix)?) \((\d+) MiB @ (0x[0-9a-fA-F]+), (\d+)L, ctx=(\d+)\)"
 )
+# Interactive prompt. The OS was rebranded asm-llm> -> DragonNova>; accept both
+# so this harness works against upstream and DragonNova builds alike.
+PROMPT = (b"DragonNova> ", b"asm-llm> ")
+PROMPT_RE = re.compile(rb"(?:DragonNova|asm-llm)> ")
 CPU_RE = re.compile(rb"CPU\s*:\s*([^\r\n]*)")
 SMP_RE = re.compile(rb"SMP\s*:\s*(\d+)/(\d+)\s+x86-64 cores online")
 PREFILL_RE = re.compile(rb"\[asm-llm-os\] prefill:\s*(\d+) tok in ([0-9.]+) ms \(([0-9.]+) tok/s\)")
@@ -122,7 +126,10 @@ def run_repl(cmd, timeout, lines):
     buf = bytearray()
 
     def wait_for(needle, start, deadline):
-        while needle not in buf[start:]:
+        # needle may be a single bytes or a tuple of alternatives (any match wins);
+        # the OS prompt was rebranded asm-llm> -> DragonNova>, so accept both.
+        needles = needle if isinstance(needle, tuple) else (needle,)
+        while not any(n in buf[start:] for n in needles):
             left = deadline - time.time()
             if left <= 0:
                 raise TimeoutError(
@@ -138,13 +145,13 @@ def run_repl(cmd, timeout, lines):
                 buf.extend(data)
 
     try:
-        wait_for(b"asm-llm> ", 0, time.time() + timeout)
+        wait_for(PROMPT, 0, time.time() + timeout)
         outputs = []
         for line in lines:
             start = len(buf)
             p.stdin.write(line.encode() + b"\n")
             p.stdin.flush()
-            wait_for(b"asm-llm> ", start, time.time() + timeout)
+            wait_for(PROMPT, start, time.time() + timeout)
             outputs.append(bytes(buf[start:]))
         p.stdin.write(b"/quit\n")
         p.stdin.flush()
@@ -269,7 +276,7 @@ def main():
         print("[test] RESULT: OK")
         return 0
 
-    goal = re.compile(rb"asm-llm> " if a.mode == "banner" else rb"\[asm-llm-os\] boot\s*:")
+    goal = re.compile(PROMPT_RE if a.mode == "banner" else rb"\[asm-llm-os\] boot\s*:")
     buf, seen, rc, elapsed = run_qemu(cmd, goal, timeout)
     if a.log:
         with open(a.log, "wb") as f:
