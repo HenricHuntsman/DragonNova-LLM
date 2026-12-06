@@ -12,3 +12,6 @@ done
 echo "-----------------------------------------"
 echo "FULL 28-layer forward (real Qwen3-0.6B):"
 TOKEN="${TOKEN:-9707}" ./run-full-forward.sh 2>/dev/null | tail -1
+echo "-----------------------------------------"
+echo "MULTI-TOKEN forward (KV cache + per-pos RoPE + causal):"
+TOKS="${TOKS:-9707 1 2 3}" ./run-multi-forward.sh 2>/dev/null | grep -E "pos|FINAL"
