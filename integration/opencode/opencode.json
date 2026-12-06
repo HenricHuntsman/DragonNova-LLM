@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (local)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "dragonbridge-dbg6:latest": {
+          "name": "DragonNova-DragonBridge (local)"
+        },
+        "qwen2.5-coder:7b": {
+          "name": "Qwen2.5-Coder 7B (local)"
+        }
+      }
+    }
+  },
+  "model": "ollama/dragonbridge-dbg6:latest"
+}
