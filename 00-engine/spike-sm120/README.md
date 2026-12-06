@@ -21,3 +21,19 @@ Verified bit-exact vs `asm-llm` greedy (prompt `9707 1 2 3`):
 - GPU:   prefill next `16`, then `198 13874 19324 1986 2038 686 2550` (identical)
 
 Run: `GEN=8 PROMPT_TOKS="9707 1 2 3" ./run-generate.sh`
+
+## Text-in / text-out GPU chat
+`gpu-chat` (wrapping `gpu_chat.py`) is the full pipeline on the RTX 5060 Ti:
+tokenize (`asm-llm --pretok`) -> autoregressive GPU generate (`gpu_generate_host`)
+-> detokenize (`tok_raw` from the `.asmbin` blob). Output is coherent and the
+generated ids are bit-exact with the CPU engine.
+
+```
+./gpu-chat "The capital of France is"
+# gpu> . The capital of France is also the capital of the Republic of France...
+./gpu-chat "def add(a, b):"
+# gpu>
+# def subtract(a, b):
+#     return a -
+```
+Run with no argument for an interactive loop. `GEN=N` sets tokens (default 24).

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Text-in / text-out GPU chat (SM120). Usage: ./gpu-chat "your prompt"   (or no arg = interactive)
+set -euo pipefail
+cd "$(dirname "$0")"
+TRITON_INC="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/include"
+PTXAS="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/bin/ptxas-blackwell"
+for k in layers f32mat mlp gqa vadd; do [ -f "$k.cubin" ] || "$PTXAS" -arch=sm_120 "$k.ptx" -o "$k.cubin"; done
+[ -f gpu_generate_host ] || gcc -O2 -D_FILE_OFFSET_BITS=64 -I"$TRITON_INC" gpu_generate_host.c -o gpu_generate_host -lcuda -lm
+exec python3 gpu_chat.py "$@"
