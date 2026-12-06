@@ -37,7 +37,7 @@ text → [tokenizer] → ids → [transformer forward] → logits → [sample] �
 | `01-qwen3-inference/` | Linux CLI `asm-llm` (Phase 1) | ✅ |
 | `02-baremetal-os/` | Bootable Multiboot CPU OS with a chat REPL (Phase 2) | ✅ (QEMU) |
 | `03-minigpt-train/` | From-scratch GPT trainer + Braille TUI (Phase 3) | ✅ |
-| `00-engine/` | **GPU** engine: hand-assembled SM86 SASS, UEFI bare-metal GPU driver, HTTP server | ❌ (needs Ampere/Ada; SM120 unsupported) |
+| `00-engine/` | **GPU** engine: SM86/SM89 SASS (Ampere/Ada); SM120 PTX (Blackwell, fork-only) | ✅ (PTX on RTX 5060 Ti) |
 | `04..06` | Hypervisor / eBPF / zero-app OS experiments | research |
 | `dragonnova/` | Our config, theme, logo | — |
 | `scripts/` | Exporters, ISO builders, tests | — |
