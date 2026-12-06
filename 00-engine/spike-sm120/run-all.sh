@@ -15,3 +15,6 @@ TOKEN="${TOKEN:-9707}" ./run-full-forward.sh 2>/dev/null | tail -1
 echo "-----------------------------------------"
 echo "MULTI-TOKEN forward (KV cache + per-pos RoPE + causal):"
 TOKS="${TOKS:-9707 1 2 3}" ./run-multi-forward.sh 2>/dev/null | grep -E "pos|FINAL"
+echo "-----------------------------------------"
+echo "AUTOREGRESSIVE greedy generation (resident weights, KV cache):"
+GEN="${GEN:-8}" PROMPT_TOKS="${PROMPT_TOKS:-9707 1 2 3}" ./run-generate.sh 2>/dev/null | grep -E "GENERATED|gen\["
