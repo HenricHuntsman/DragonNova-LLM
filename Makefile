@@ -421,16 +421,20 @@ BINDIR  := $(DESTDIR)$(PREFIX)/bin
 LIBDIR  := $(DESTDIR)$(PREFIX)/lib/dragonnova
 DATADIR := $(DESTDIR)$(PREFIX)/share/dragonnova
 MANDIR  := $(DESTDIR)$(PREFIX)/share/man/man1
+BASHC   := $(DESTDIR)$(PREFIX)/share/bash-completion/completions
+ZSHC    := $(DESTDIR)$(PREFIX)/share/zsh/site-functions
 
 .PHONY: install uninstall install-check
 
 install: $(TARGET)
 	@echo "Installing DragonNova-LLM CLI to $(DESTDIR)$(PREFIX) ..."
-	install -d "$(BINDIR)" "$(LIBDIR)" "$(DATADIR)/models" "$(MANDIR)"
+	install -d "$(BINDIR)" "$(LIBDIR)" "$(DATADIR)/models" "$(MANDIR)" "$(BASHC)" "$(ZSHC)"
 	install -m 0755 dragonnova/cli.py "$(LIBDIR)/cli.py"
 	install -m 0755 $(TARGET)          "$(LIBDIR)/asm-llm"
 	install -m 0755 bin/dragonnova   "$(BINDIR)/dragonnova"
 	install -m 0644 docs/dragonnova.1 "$(MANDIR)/dragonnova.1"
+	install -m 0644 completion/dragonnova.bash "$(BASHC)/dragonnova"
+	install -m 0644 completion/dragonnova.zsh  "$(ZSHC)/_dragonnova"
 	@if [ -f "$(MODEL)" ]; then \
 	  echo "  bundling model $(MODEL)"; \
 	  install -m 0644 "$(MODEL)" "$(DATADIR)/models/"; \
@@ -442,6 +446,8 @@ uninstall:
 	rm -f  "$(BINDIR)/dragonnova"
 	rm -rf "$(LIBDIR)"
 	rm -f  "$(MANDIR)/dragonnova.1"
+	rm -f  "$(BASHC)/dragonnova"
+	rm -f  "$(ZSHC)/_dragonnova"
 	rm -f  "$(DATADIR)/models/qwen3-0.6b-q8_0.asmbin"
 	-rmdir  "$(DATADIR)/models" "$(DATADIR)" 2>/dev/null || true
 	@echo "Done (per-user models in ~/.local/share/dragonnova were kept)."
