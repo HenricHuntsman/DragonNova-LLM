@@ -1,18 +1,24 @@
 # Model Compatibility Matrix
 ## Overview
 Compatibility testing for HuggingFace models with DragonNova export pipeline.
-Generated: 2026-12-06 09:03:08 UTC
+Generated: 2026-12-06 09:07:44 UTC
 
 ## Test Results Summary
-- Total tests: 0
+- Total tests: 6
 - Passed: 0 ✓
-- Failed: 0 ✗
-- Skipped: 1 ⊘
+- Failed: 6 ✗
+- Skipped: 0 ⊘
 
 ## Export Results by Model
 
 | Model | Quantization | Context | Status | File Size | Duration | Dims (d/h/l/v) |
 |-------|--------------|---------|--------|-----------|----------|----------------|
+| qwen2.5-coder | q4_0 | 512 | ✗ FAIL | 0.00MB | 0.3s | 0/0/0/0 |
+| qwen2.5-coder | q4_0 | 2048 | ✗ FAIL | 0.00MB | 0.2s | 0/0/0/0 |
+| qwen2.5-coder | q4_0 | 4096 | ✗ FAIL | 0.00MB | 0.3s | 0/0/0/0 |
+| qwen2.5-coder | q8_0 | 512 | ✗ FAIL | 0.00MB | 1.6s | 0/0/0/0 |
+| qwen2.5-coder | q8_0 | 2048 | ✗ FAIL | 0.00MB | 0.5s | 0/0/0/0 |
+| qwen2.5-coder | q8_0 | 4096 | ✗ FAIL | 0.00MB | 0.4s | 0/0/0/0 |
 
 ## Model Details
 

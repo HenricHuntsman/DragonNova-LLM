@@ -1,1 +1,7 @@
 model,quantization,context,success,file_size_mb,duration_sec,dim,hidden,layers,heads,vocab,error
+qwen2.5-coder,q8_0,512,False,0.00,1.6,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
+qwen2.5-coder,q8_0,2048,False,0.00,0.5,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
+qwen2.5-coder,q8_0,4096,False,0.00,0.4,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
+qwen2.5-coder,q4_0,512,False,0.00,0.3,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
+qwen2.5-coder,q4_0,2048,False,0.00,0.2,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
+qwen2.5-coder,q4_0,4096,False,0.00,0.3,0,0,0,0,0,"error: qwen2.5-coder: not a Qwen3 dense text model (model_type='qwen2', architectures=['Qwen2ForCausalLM']); only Qwen3ForCausalLM is supported"
