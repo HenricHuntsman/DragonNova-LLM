@@ -90,6 +90,15 @@ int main(int argc,char**argv){
       free(q);free(sc); }
     float *Wfn=malloc(DIM*4); rd_f32(f,OFF_FN,Wfn,DIM); fclose(f);
 
+    // GPU LM head: transpose emb [VOCAB,DIM] -> embT [DIM,VOCAB], upload once.
+    // Then per token: logits = embT @ hf (f32mat, M=1,N=VOCAB,K=DIM); argmax on host
+    // over just VOCAB floats (no 155M-mult CPU cost).
+    float *embT=malloc((size_t)VOCAB*DIM*4);
+    for(int v=0;v<VOCAB;v++)for(int k=0;k<DIM;k++) embT[(size_t)k*VOCAB+v]=emb[(size_t)v*DIM+k];
+    CUdeviceptr dEmbT,dlogits; CK(cuMemAlloc(&dEmbT,(size_t)VOCAB*DIM*4)); CK(cuMemcpyHtoD(dEmbT,embT,(size_t)VOCAB*DIM*4)); free(embT);
+    CK(cuMemAlloc(&dlogits,VOCAB*4)); float *logits=malloc(VOCAB*4);
+    free(emb); // LM head now runs on GPU via dEmbT; host copy no longer needed
+
     // per-position rope tables
     CUdeviceptr dC_all,dS_all; CK(cuMemAlloc(&dC_all,(size_t)maxseq*half*4)); CK(cuMemAlloc(&dS_all,(size_t)maxseq*half*4));
     { float*cs=malloc(half*4),*sn=malloc(half*4);
@@ -139,8 +148,13 @@ int main(int argc,char**argv){
         uu=DIM; { void*pp[]={&dx,&dWfn,&dh,&uu,&EPS}; CK(cuLaunchKernel(frms,1,1,1,1,1,1,0,0,pp,0)); }
         CK(cuCtxSynchronize());
         float *hf=malloc(DIM*4); CK(cuMemcpyDtoH(hf,dh,DIM*4));
-        int best=0; double bv=-1e30;
-        for(int v=0;v<VOCAB;v++){ float*s=emb+(size_t)v*DIM; double a=0; for(int k=0;k<DIM;k++) a+=(double)hf[k]*s[k]; if(a>bv){bv=a;best=v;} }
+        // GPU LM head (tied embedding, transposed) + host argmax over VOCAB floats.
+        // M=1 => total=VOCAB so the (VOCAB rounded up to 256) extra threads exit early
+        // (VOCAB is not a multiple of 256; M>1 would make them write out of bounds).
+        { unsigned M=1,K=DIM,N=VOCAB; void*pp[]={&dh,&dEmbT,&dlogits,&M,&N,&K}; CK(cuLaunchKernel(fmat,(VOCAB+255)/256,1,1,256,1,1,0,0,pp,0)); }
+        CK(cuMemcpyDtoH(logits,dlogits,VOCAB*4));
+        int best=0; float bv=-1e30f;
+        for(int v=0;v<VOCAB;v++){ if(logits[v]>bv){bv=logits[v];best=v;} }
         free(hf);
         if(pos>=S){ gen[pos-S]=best; printf("  gen[%d] = %d (logit %.3f)\n",pos-S,best,bv); }
         else printf("  prefill pos %d (tok %d) -> next %d\n",pos,tok_in,best);

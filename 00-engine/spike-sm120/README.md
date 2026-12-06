@@ -41,8 +41,9 @@ Run with no argument for an interactive loop. `GEN=N` sets tokens (default 24).
 ## Measured benchmarks (this machine, 6 Dec 2026)
 CPU decode (Ryzen 5 5600XT, Qwen3-0.6B Q8_0, 128 tok):
   threads 1=43.2  2=61.6  4=60.9  6=57.9  8=56.3  12=51.4 tok/s  (best 2T)
-GPU SM120 generation (RTX 5060 Ti): ~6 tok/s marginal — CORRECTNESS milestone,
-  not yet a speed win: the tied-embedding LM head argmax (151936x1024) runs on the
-  CPU per token and the M=1 kernels underutilise the GPU. Speedups need a GPU
-  argmax + batched matmul (future work).
+GPU SM120 generation (RTX 5060 Ti): ~6.7 tok/s marginal — CORRECTNESS milestone,
+  not yet a speed win. The LM head now runs on the GPU (transposed embT + f32mat,
+  M=1, host argmax over 151936 floats) but that was NOT the bottleneck: the 28-layer
+  M=1 forward dominates (~196 tiny kernel launches/token, memory-bound). Real
+  speedups need fused/batched matmul kernels (future work).
 Numerical tests: scripts/test_math.py ALL PASS (<1e-6); make test-q4 ALL PASS.
