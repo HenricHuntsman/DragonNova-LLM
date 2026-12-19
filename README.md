@@ -1,6 +1,6 @@
 # DragonNova-LLM
 
-**Beyond the stock engine. A pure x86-64 assembly LLM stack, rebuilt for *our* silicon.**
+DragonNova-LLM explores local inference in x86-64 assembly, from CPU execution to experimental GPU kernels. Start with the [verification notes](VERIFICATION.md) for test conditions and recorded results.
 
 🌍 **Language Support:**
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [All Languages](docs/LANGUAGES.md) | 📊 [Community Multilingual Initiative](https://github.com/HenricHuntsman/DragonNova-LLM/issues/1)
