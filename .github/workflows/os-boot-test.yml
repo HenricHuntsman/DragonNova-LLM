@@ -36,14 +36,14 @@ jobs:
           file build/asm-llm-os.elf
           readelf -l build/asm-llm-os.elf
 
-      - name: Enable KVM (if available)
+      - name: Select accessible QEMU accelerator
         run: |
-          if [ -c /dev/kvm ]; then
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
             echo "ACCEL=kvm" >> $GITHUB_ENV
             echo "KVM available"
           else
             echo "ACCEL=tcg" >> $GITHUB_ENV
-            echo "KVM not available, using TCG"
+            echo "KVM unavailable or inaccessible, using TCG"
           fi
 
       - name: Check CPU features (AVX2, FMA, F16C needed)
@@ -79,7 +79,7 @@ jobs:
       - name: Banner test (verify boot and banner)
         run: |
           mkdir -p build/ci-logs
-          timeout 30 python3 scripts/test_qemu_boot.py banner \
+          python3 scripts/test_qemu_boot.py banner --timeout 120 \
             --accel "$ACCEL" \
             --model models/qwen3-0.6b-q8_0.asmbin \
             --ram 2G \
@@ -95,9 +95,9 @@ jobs:
             exit $ec
           }
 
-      - name: Generation test (send /help, verify REPL)
+      - name: Generation test (verify model response)
         run: |
-          timeout 30 python3 scripts/test_qemu_boot.py gen \
+          python3 scripts/test_qemu_boot.py gen --timeout 360 \
             --accel "$ACCEL" \
             --model models/qwen3-0.6b-q8_0.asmbin \
             --ram 2G \
@@ -126,11 +126,11 @@ jobs:
       - name: Report test results
         if: always()
         run: |
-          echo "## OS Boot Test Summary"
-          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED ✓' || echo 'FAILED ✗')"
-          echo "- **Kernel**: build/asm-llm-os.elf"
-          echo "- **Model**: Qwen3-0.6B Q8_0"
-          echo "- **RAM**: 2G"
-          if [ -f build/ci-logs/banner.log ]; then
-            echo "- **Boot log**: Available in artifacts"
-          fi
+          {
+            echo "## OS Boot Test Summary"
+            echo "- **Job status**: ${{ job.status }}"
+            echo "- **Accelerator**: ${ACCEL:-unselected}"
+            echo "- **Kernel**: build/asm-llm-os.elf"
+            echo "- **Model**: Qwen3-0.6B Q8_0"
+            echo "- **RAM**: 2G"
+          } >> "$GITHUB_STEP_SUMMARY"
