@@ -51,7 +51,7 @@ This directory contains automated CI/CD workflows for the DragonNova-LLM project
 
 ### 3. GPU Kernel Tests (SM120)
 
-Pull requests run Bash syntax checks on GitHub-hosted Linux. Pushes to main and manual dispatches on main also request a self-hosted runner with the labels `gpu` and `sm120`. The hardware job stays queued until a matching runner accepts it. The 30-minute timeout starts after dispatch to the runner.
+Pull requests run Bash syntax checks and the CPU-only launch validation suite on GitHub-hosted Linux. Pushes to main and manual dispatches on main also request a self-hosted runner with the labels `gpu` and `sm120`. The hardware job stays queued until a matching runner accepts it. The 30-minute timeout starts after dispatch to the runner.
 
 Use a dedicated runner with an SM120 GPU as the first visible device, the NVIDIA driver, GCC, CUDA headers and SM120-capable tools. The launchers look for Triton in the active Python environment or use `CUDA_HOME`. Override the bin and include directories with `TRITON_BIN` and `TRITON_INC`. The smoke test also needs cuobjdump.
 
@@ -110,7 +110,7 @@ To run locally, set `MODEL` to the absolute weights path and run `bash 00-engine
 |----------|---------|--------|---------|--------|
 | cpu-build-test | push/PR | Ubuntu 22.04, 24.04 | 20 min | ✓ Required |
 | os-boot-test | push/PR | ubuntu-latest | 15 min | ✓ Required |
-| gpu-tests | push to main or manual on main, syntax only on PRs | self-hosted SM120 | 30 min | Requires a matching runner |
+| gpu-tests | push to main or manual on main, host checks on PRs | self-hosted SM120 | 30 min | Requires a matching runner |
 | model-export-test | push only | ubuntu-latest | 20 min | ✓ Required |
 | release-draft | tag (v*.*) | ubuntu-latest | 30 min | 🏷️ On-demand |
 
@@ -202,7 +202,7 @@ python3 scripts/test_qwen3_8b_geometry.py
 Required setup on self-hosted runner:
 
 ```bash
-# 1. Install CUDA Toolkit 12.0+
+# 1. Select an assembler supporting sm_120 and matching CUDA driver headers
 # 2. Install dependencies
 sudo apt-get install -y build-essential python3-dev python3-numpy
 

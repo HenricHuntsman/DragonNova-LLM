@@ -1,5 +1,5 @@
-// edge_cases.c — Comprehensive edge case tests for all 11 SM120 kernels
-// Tests: zero-sized inputs, boundary batch sizes, large sequences, mixed precision
+// Numerical checks for smoke, q8mat and softmax.
+#include "launch_limits.h"
 #include <cuda.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,39 +35,46 @@ int init_gpu() {
     CK(cuDeviceGetAttribute(&env.maj, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, dev));
     CK(cuDeviceGetAttribute(&env.min, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, dev));
     CK(cuDeviceTotalMem(&env.vram, dev));
-    CK(cuCtxCreate(&env.ctx, 0, 0, dev));
+    if (env.maj != 12 || env.min != 0) {
+        fprintf(stderr, "Expected an SM120 device\n");
+        return 0;
+    }
+    CK(cuDevicePrimaryCtxRetain(&env.ctx, dev));
+    CK(cuCtxSetCurrent(env.ctx));
     printf("GPU: %s (SM%d%d) VRAM=%zu MiB\n", env.name, env.maj, env.min, env.vram >> 20);
     return 1;
 }
 
-// ============ EDGE CASE 1: Zero-sized inputs ============
-int test_smoke_zero_size() {
-    printf("\n--- SMOKE kernel: zero-sized output ---\n");
+// All device buffers here are base pointers returned by cuMemAlloc.
+static TestBuffer allocation(CUdeviceptr ptr) {
+    CUdeviceptr base = 0;
+    size_t bytes = 0;
+    if (!ptr || cuMemGetAddressRange(&base, &bytes, ptr) != CUDA_SUCCESS || base != ptr)
+        return (TestBuffer){0, 0};
+    return (TestBuffer){ptr, bytes};
+}
+
+int test_smoke_one_thread(void) {
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "smoke.ptx"));
     CUfunction f;
+    CUdeviceptr d;
+    unsigned base = 1000, result = 0;
+    CK(cuModuleLoad(&mod, "smoke.cubin"));
     CK(cuModuleGetFunction(&f, mod, "smoke"));
-
-    CUdeviceptr d = 0;
-    CK(cuMemAlloc(&d, 1)); // minimal alloc
-
-    unsigned base = 1000;
+    CK(cuMemAlloc(&d, sizeof(result)));
     void *params[] = { &d, &base };
-
-    // 0 blocks, 0 threads
-    CK(cuLaunchKernel(f, 0, 1, 1, 1, 1, 1, 0, 0, params, 0));
+    CK(cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, 0, params, 0));
     CK(cuCtxSynchronize());
-
-    printf("  Zero-size kernel launch: OK (no-op is valid)\n");
+    CK(cuMemcpyDtoH(&result, d, sizeof(result)));
     CK(cuMemFree(d));
     CK(cuModuleUnload(mod));
-    return 1;
+    return result == base;
 }
 
 int test_matmul_m1_k1() {
     printf("\n--- Matmul Q8_0: M=1, K=1 (minimal) ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "matmul_q8.ptx"));
+    CK(cuModuleLoad(&mod, "matmul_q8.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "q8mat"));
 
@@ -87,6 +94,10 @@ int test_matmul_m1_k1() {
     CK(cuMemcpyHtoD(dS, S, sizeof(float)));
 
     unsigned mm = 1, kk = 1;
+    if (!q8_valid(mm, kk, allocation(dW), allocation(dX), allocation(dS), allocation(dC))) {
+        fprintf(stderr, "Invalid q8mat buffers or dimensions\n");
+        return 0;
+    }
     void *params[] = { &dW, &dX, &dS, &dC, &mm, &kk };
     CK(cuLaunchKernel(f, 1, 1, 1, 256, 1, 1, 0, 0, params, 0));
     CK(cuCtxSynchronize());
@@ -103,34 +114,10 @@ int test_matmul_m1_k1() {
     return ok;
 }
 
-int test_softmax_zero_size() {
-    printf("\n--- Softmax: N=0 (edge) ---\n");
-    CUmodule mod;
-    CK(cuModuleLoad(&mod, "attn.ptx"));
-    CUfunction f;
-    CK(cuModuleGetFunction(&f, mod, "softmax"));
-
-    // N=0: no data to softmax
-    CUdeviceptr dx, dy;
-    CK(cuMemAlloc(&dx, 1));
-    CK(cuMemAlloc(&dy, 1));
-
-    unsigned nn = 0;
-    void *p[] = { &dx, &dy, &nn };
-    CK(cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, 0, p, 0));
-    CK(cuCtxSynchronize());
-
-    printf("  N=0 softmax: OK (no-op)\n");
-    CK(cuMemFree(dx));
-    CK(cuMemFree(dy));
-    CK(cuModuleUnload(mod));
-    return 1;
-}
-
 int test_softmax_one_element() {
     printf("\n--- Softmax: N=1 (single element) ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "attn.ptx"));
+    CK(cuModuleLoad(&mod, "attn.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "softmax"));
 
@@ -144,6 +131,10 @@ int test_softmax_one_element() {
     CK(cuMemcpyHtoD(dx, X, sizeof(float)));
 
     unsigned nn = 1;
+    if (!softmax_valid(nn, allocation(dx), allocation(dy))) {
+        fprintf(stderr, "Invalid softmax buffers or dimensions\n");
+        return 0;
+    }
     void *p[] = { &dx, &dy, &nn };
     CK(cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, 0, p, 0));
     CK(cuCtxSynchronize());
@@ -162,7 +153,7 @@ int test_softmax_one_element() {
 int test_matmul_power_of_two_sizes() {
     printf("\n--- Matmul Q8_0: power-of-two M (1, 2, 32, 64, 128) ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "matmul_q8.ptx"));
+    CK(cuModuleLoad(&mod, "matmul_q8.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "q8mat"));
 
@@ -200,6 +191,10 @@ int test_matmul_power_of_two_sizes() {
         CK(cuMemcpyHtoD(dS, S, M * sizeof(float)));
 
         unsigned mm = M, kk = K;
+        if (!q8_valid(mm, kk, allocation(dW), allocation(dX), allocation(dS), allocation(dC))) {
+            fprintf(stderr, "Invalid q8mat buffers or dimensions\n");
+            return 0;
+        }
         void *params[] = { &dW, &dX, &dS, &dC, &mm, &kk };
         CK(cuLaunchKernel(f, 1, 1, 1, 256, 1, 1, 0, 0, params, 0));
         CK(cuCtxSynchronize());
@@ -211,7 +206,7 @@ int test_matmul_power_of_two_sizes() {
             double denom = fabs((double)Cref[i]) + 1e-6;
             double rel = fabs((double)C[i] - (double)Cref[i]) / denom;
             if (rel > max_rel) max_rel = rel;
-            if (rel > 1e-3) ok = 0;
+            if (!isfinite(rel) || rel > 1e-3) ok = 0;
         }
 
         printf("  M=%3d: max_rel=%.3e -> %s\n", M, max_rel, ok ? "PASS" : "FAIL");
@@ -233,7 +228,7 @@ int test_matmul_power_of_two_sizes() {
 int test_softmax_large_n() {
     printf("\n--- Softmax: large N (2048, 4096, 8192) ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "attn.ptx"));
+    CK(cuModuleLoad(&mod, "attn.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "softmax"));
 
@@ -265,6 +260,10 @@ int test_softmax_large_n() {
         CK(cuMemcpyHtoD(dx, X, N * sizeof(float)));
 
         unsigned nn = N;
+        if (!softmax_valid(nn, allocation(dx), allocation(dy))) {
+            fprintf(stderr, "Invalid softmax buffers or dimensions\n");
+            return 0;
+        }
         void *p[] = { &dx, &dy, &nn };
         CK(cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, 0, p, 0));
         CK(cuCtxSynchronize());
@@ -276,7 +275,7 @@ int test_softmax_large_n() {
             double denom = fabs((double)Yref[i]) + 1e-9;
             double rel = fabs((double)Y[i] - (double)Yref[i]) / denom;
             if (rel > max_rel) max_rel = rel;
-            if (rel > 1e-4) ok = 0;
+            if (!isfinite(rel) || rel > 1e-4) ok = 0;
         }
 
         printf("  N=%5d: max_rel=%.3e -> %s\n", N, max_rel, ok ? "PASS" : "FAIL");
@@ -292,11 +291,11 @@ int test_softmax_large_n() {
     return passed == 3;
 }
 
-// ============ EDGE CASE 4: Mixed precision ============
+// ============ EDGE CASE 4: Mixed signs ============
 int test_matmul_mixed_signs() {
     printf("\n--- Matmul Q8_0: mixed sign values (all positive, all negative, mixed) ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "matmul_q8.ptx"));
+    CK(cuModuleLoad(&mod, "matmul_q8.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "q8mat"));
 
@@ -331,6 +330,10 @@ int test_matmul_mixed_signs() {
         CK(cuMemcpyHtoD(dS, S, M * sizeof(float)));
 
         unsigned mm = M, kk = K;
+        if (!q8_valid(mm, kk, allocation(dW), allocation(dX), allocation(dS), allocation(dC))) {
+            fprintf(stderr, "Invalid q8mat buffers or dimensions\n");
+            return 0;
+        }
         void *params[] = { &dW, &dX, &dS, &dC, &mm, &kk };
         CK(cuLaunchKernel(f, 1, 1, 1, 256, 1, 1, 0, 0, params, 0));
         CK(cuCtxSynchronize());
@@ -342,7 +345,7 @@ int test_matmul_mixed_signs() {
             double denom = fabs((double)Cref[i]) + 1e-6;
             double rel = fabs((double)C[i] - (double)Cref[i]) / denom;
             if (rel > max_rel) max_rel = rel;
-            if (rel > 1e-3) ok = 0;
+            if (!isfinite(rel) || rel > 1e-3) ok = 0;
         }
         printf("  All positive: max_rel=%.3e -> %s\n", max_rel, ok ? "PASS" : "FAIL");
         if (ok) passed++;
@@ -382,6 +385,10 @@ int test_matmul_mixed_signs() {
         CK(cuMemcpyHtoD(dS, S, M * sizeof(float)));
 
         unsigned mm = M, kk = K;
+        if (!q8_valid(mm, kk, allocation(dW), allocation(dX), allocation(dS), allocation(dC))) {
+            fprintf(stderr, "Invalid q8mat buffers or dimensions\n");
+            return 0;
+        }
         void *params[] = { &dW, &dX, &dS, &dC, &mm, &kk };
         CK(cuLaunchKernel(f, 1, 1, 1, 256, 1, 1, 0, 0, params, 0));
         CK(cuCtxSynchronize());
@@ -393,7 +400,7 @@ int test_matmul_mixed_signs() {
             double denom = fabs((double)Cref[i]) + 1e-6;
             double rel = fabs((double)C[i] - (double)Cref[i]) / denom;
             if (rel > max_rel) max_rel = rel;
-            if (rel > 1e-3) ok = 0;
+            if (!isfinite(rel) || rel > 1e-3) ok = 0;
         }
         printf("  All negative: max_rel=%.3e -> %s\n", max_rel, ok ? "PASS" : "FAIL");
         if (ok) passed++;
@@ -433,6 +440,10 @@ int test_matmul_mixed_signs() {
         CK(cuMemcpyHtoD(dS, S, M * sizeof(float)));
 
         unsigned mm = M, kk = K;
+        if (!q8_valid(mm, kk, allocation(dW), allocation(dX), allocation(dS), allocation(dC))) {
+            fprintf(stderr, "Invalid q8mat buffers or dimensions\n");
+            return 0;
+        }
         void *params[] = { &dW, &dX, &dS, &dC, &mm, &kk };
         CK(cuLaunchKernel(f, 1, 1, 1, 256, 1, 1, 0, 0, params, 0));
         CK(cuCtxSynchronize());
@@ -444,7 +455,7 @@ int test_matmul_mixed_signs() {
             double denom = fabs((double)Cref[i]) + 1e-6;
             double rel = fabs((double)C[i] - (double)Cref[i]) / denom;
             if (rel > max_rel) max_rel = rel;
-            if (rel > 1e-3) ok = 0;
+            if (!isfinite(rel) || rel > 1e-3) ok = 0;
         }
         printf("  Mixed signs: max_rel=%.3e -> %s\n", max_rel, ok ? "PASS" : "FAIL");
         if (ok) passed++;
@@ -465,7 +476,7 @@ int test_matmul_mixed_signs() {
 int test_softmax_extreme_values() {
     printf("\n--- Softmax: extreme input values ---\n");
     CUmodule mod;
-    CK(cuModuleLoad(&mod, "attn.ptx"));
+    CK(cuModuleLoad(&mod, "attn.cubin"));
     CUfunction f;
     CK(cuModuleGetFunction(&f, mod, "softmax"));
 
@@ -492,6 +503,10 @@ int test_softmax_extreme_values() {
     CK(cuMemcpyHtoD(dx, X, N * sizeof(float)));
 
     unsigned nn = N;
+    if (!softmax_valid(nn, allocation(dx), allocation(dy))) {
+        fprintf(stderr, "Invalid softmax buffers or dimensions\n");
+        return 0;
+    }
     void *p[] = { &dx, &dy, &nn };
     CK(cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, 0, p, 0));
     CK(cuCtxSynchronize());
@@ -503,7 +518,7 @@ int test_softmax_extreme_values() {
         double denom = fabs((double)Yref[i]) + 1e-9;
         double rel = fabs((double)Y[i] - (double)Yref[i]) / denom;
         if (rel > max_rel) max_rel = rel;
-        if (rel > 1e-4) ok = 0;
+        if (!isfinite(rel) || rel > 1e-4) ok = 0;
     }
 
     printf("  Very large values: max_rel=%.3e -> %s\n", max_rel, ok ? "PASS" : "FAIL");
@@ -515,7 +530,7 @@ int test_softmax_extreme_values() {
     return ok;
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     printf("=== SM120 GPU Edge Case Test Suite ===\n\n");
 
     if (!init_gpu()) return 1;
@@ -527,26 +542,32 @@ int main(int argc, char **argv) {
     printf("\n========== EDGE CASE TESTS ==========\n");
 
     printf("\n[1] SMOKE Kernel");
-    if (test_smoke_zero_size()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_smoke_one_thread();
 
     printf("\n[2] Matmul Q8_0: Minimal");
-    if (test_matmul_m1_k1()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_matmul_m1_k1();
 
     printf("\n[3] Softmax: Edge cases");
-    if (test_softmax_zero_size()) total_passed++; total_tests++;
-    if (test_softmax_one_element()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_softmax_one_element();
 
     printf("\n[4] Matmul Q8_0: Power-of-two sizes");
-    if (test_matmul_power_of_two_sizes()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_matmul_power_of_two_sizes();
 
     printf("\n[5] Softmax: Large N");
-    if (test_softmax_large_n()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_softmax_large_n();
 
-    printf("\n[6] Matmul Q8_0: Mixed precision");
-    if (test_matmul_mixed_signs()) total_passed++; total_tests++;
+    printf("\n[6] Matmul Q8_0: Mixed signs");
+    total_tests++;
+    total_passed += test_matmul_mixed_signs();
 
     printf("\n[7] Softmax: Extreme values");
-    if (test_softmax_extreme_values()) total_passed++; total_tests++;
+    total_tests++;
+    total_passed += test_softmax_extreme_values();
 
     printf("\n\n========== EDGE CASE SUMMARY ==========\n");
     printf("Total Tests:  %d\n", total_tests);

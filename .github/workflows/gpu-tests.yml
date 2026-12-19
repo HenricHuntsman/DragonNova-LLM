@@ -19,8 +19,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: |
-          for script in 00-engine/spike-sm120/*.sh; do bash -n "$script"; done
+      - name: Check launchers and host-side limits
+        working-directory: 00-engine/spike-sm120
+        run: |
+          set -euo pipefail
+          for script in *.sh test/*.sh; do bash -n "$script"; done
+          ./test/run-negative-tests.sh
 
   gpu-tests:
     name: SM120 Kernel Tests

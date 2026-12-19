@@ -1,5 +1,7 @@
 # SM120 GPU Test Coverage Expansion Report
 
+> Historical design notes. Use the [current test guide](README.md) for active commands, coverage and limits. Earlier results do not certify the current kernels.
+
 ## Overview
 This report documents the comprehensive test suite expansion for the DragonNova-LLM SM120 GPU kernel spike. The original baseline includes 11 passing kernels tested via basic functionality checks.
 

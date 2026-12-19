@@ -1,5 +1,7 @@
 # SM120 Test Suite - Complete Index
 
+> Historical design notes. Use the [current test guide](test/README.md) for active commands, coverage and limits. Earlier results do not certify the current kernels.
+
 ## 📋 Documentation
 
 | File | Purpose | Size |

@@ -1,5 +1,7 @@
 # SM120 GPU Test Coverage Expansion - Delivery Summary
 
+> Historical design notes. Use the [current test guide](test/README.md) for active commands, coverage and limits. Earlier results do not certify the current kernels.
+
 ## Project Completion Overview
 
 **Task**: Expand GPU SM120 test coverage for DragonNova-LLM  
