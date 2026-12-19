@@ -167,7 +167,7 @@ nvidia-smi | grep Driver
 
 - **[README.ru.md](../README.ru.md)** — Русский README
 - **[INSTALL.ru.md](INSTALL.ru.md)** — Руководство по установке
-- **[ARCHITECTURE.ru.md](ARCHITECTURE.ru.md)** — Архитектура системы
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — Архитектура системы
 - **[CONTRIBUTING.ru.md](CONTRIBUTING.ru.md)** — Рекомендации по вкладам
 
 ## Поддержка
@@ -175,7 +175,7 @@ nvidia-smi | grep Driver
 Если у вас есть вопросы о GPU:
 1. Смотрите раздел выше "Решение проблем GPU"
 2. Откройте проблему (Issue) на [GitHub](https://github.com/HenricHuntsman/DragonNova-LLM/issues)
-3. Смотрите исходный [00-engine/PORTING_SM120.md](../../00-engine/PORTING_SM120.md) для деталей портирования
+3. Смотрите исходный [00-engine/PORTING_SM120.md](../00-engine/PORTING_SM120.md) для деталей портирования
 
 Спасибо за интерес к GPU вычислениям! 🚀
 

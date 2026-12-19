@@ -361,17 +361,17 @@ After each test run, check:
 ## References and Resources
 
 ### Documentation
-- [Export Script Source](../scripts/export_weights.py)
-- [ASMBIN Format Spec v3](../scripts/ASMBIN_V3.md)
-- [Verification Utility](../scripts/verify_asmbin.py)
+- [Export Script Source](scripts/export_weights.py)
+- [ASMBIN Format Spec v3](scripts/ASMBIN_V3.md)
+- [Verification Utility](scripts/verify_asmbin.py)
 
 ### HuggingFace Hub
 - [Qwen3 Models](https://huggingface.co/models?search=qwen3)
 - [Model Download Guide](https://huggingface.co/docs/hub/security-tokens)
 
 ### ASM-LLM Inference
-- [Build Instructions](../build.sh)
-- [Inference Examples](../01-qwen3-inference)
+- [Build Instructions](build.sh)
+- [Inference Examples](01-qwen3-inference)
 
 ### Related Issues
 

@@ -2,9 +2,7 @@
 # Level 7 — COMPLETE single transformer layer on SM120, differential vs CPU.
 set -euo pipefail
 cd "$(dirname "$0")"
-TRITON_BIN="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/bin"
-TRITON_INC="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/include"
-PTXAS="$TRITON_BIN/ptxas-blackwell"
+source ./toolchain.sh
 for k in layers f32mat mlp gqa vadd; do
   [ -f "$k.cubin" ] || "$PTXAS" -arch=sm_120 "$k.ptx" -o "$k.cubin"
 done

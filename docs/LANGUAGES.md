@@ -5,7 +5,7 @@
 | Language | Status | Documents |
 |----------|--------|-----------|
 | 🇬🇧 **English** | ✅ **Primary** | [README](../README.md) · [Install](INSTALL.md) · [GPU](gpu.md) · [Architecture](ARCHITECTURE.md) · [Contributing](../CONTRIBUTING.md) |
-| 🇷🇺 **Russian** | ✅ **Supported** | [README](../README.ru.md) · [Install](INSTALL.ru.md) · [GPU](gpu.ru.md) · [Architecture](ARCHITECTURE.ru.md) · [Contributing](CONTRIBUTING.ru.md) |
+| 🇷🇺 **Russian** | ✅ **Supported** | [README](../README.ru.md) · [Install](INSTALL.ru.md) · [GPU](gpu.ru.md) · [Architecture (English)](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.ru.md) |
 | 🇩🇪 German | ⏳ Planned | (contributions welcome) |
 | 🇨🇳 Mandarin | ⏳ Planned | (contributions welcome) |
 | 🇰🇷 Korean | ⏳ Planned | (contributions welcome) |
@@ -114,7 +114,7 @@ Example header:
 - ✅ README.ru.md — Russian README
 - ✅ docs/INSTALL.ru.md — Russian installation guide
 - ✅ docs/gpu.ru.md — Russian GPU documentation
-- ✅ docs/ARCHITECTURE.ru.md — Russian architecture guide (planned)
+- Russian architecture guide planned. The link currently opens the English guide.
 - ✅ docs/CONTRIBUTING.ru.md — Russian contribution guide
 
 **Status:** 5/5 core documents complete (Russian Phase 1 done)

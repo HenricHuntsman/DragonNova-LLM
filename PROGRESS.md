@@ -181,13 +181,13 @@ Chat: responsive, 10-15 tok/s on model inference
 
 | File | Lines | Purpose |
 |---|---|---|
-| [README.md](../README.md) | 180 | Project overview, quick-start, features |
-| [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) | 280 | Deep dive, file:line walkthrough |
-| [docs/gpu.md](../docs/gpu.md) | 150 | GPU paths (SASS + PTX), kernel table |
-| [docs/cli.md](../docs/CLI.md) | 120 | dragonnova command reference |
-| [docs/cpu.md](../docs/cpu.md) | 45 | CPU inference module |
-| [docs/os.md](../docs/os.md) | 35 | Bare-metal OS module |
-| [ATTRIBUTION.md](../ATTRIBUTION.md) | 85 | Clean-room derivation proof |
+| [README.md](README.md) | 180 | Project overview, quick-start, features |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 280 | Deep dive, file:line walkthrough |
+| [docs/gpu.md](docs/gpu.md) | 150 | GPU paths (SASS + PTX), kernel table |
+| [docs/cli.md](docs/CLI.md) | 120 | dragonnova command reference |
+| [docs/cpu.md](docs/cpu.md) | 45 | CPU inference module |
+| [docs/os.md](docs/os.md) | 35 | Bare-metal OS module |
+| [ATTRIBUTION.md](ATTRIBUTION.md) | 85 | Clean-room derivation proof |
 | [PROGRESS.md](./PROGRESS.md) | 220 | This file |
 
 ---
@@ -197,5 +197,5 @@ Chat: responsive, 10-15 tok/s on model inference
 **Next phase of work**: performance optimization (GPU fused kernels), CI/CD automation,
 and hardware validation testing.
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for contribution guidelines and
-[REWRITE_PLAN.md](../REWRITE_PLAN.md) for the original design roadmap.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and
+[REWRITE_PLAN.md](REWRITE_PLAN.md) for the original design roadmap.

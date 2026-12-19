@@ -139,7 +139,7 @@ dragonnova doctor
 
 - **[README.ru.md](../README.ru.md)** — Русский README
 - **[docs/gpu.ru.md](gpu.ru.md)** — Документация GPU
-- **[docs/ARCHITECTURE.ru.md](ARCHITECTURE.ru.md)** — Архитектура системы
+- **[docs/ARCHITECTURE.md](ARCHITECTURE.md)** — Архитектура системы
 - **[CONTRIBUTING.md](../CONTRIBUTING.md)** — Рекомендации по вкладам
 
 ## Поддержка

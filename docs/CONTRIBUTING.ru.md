@@ -52,7 +52,7 @@ Pull request, которые непосредственно усиливают �
 
 > **Классные порты и обертки действительно приветствуются!** Постройте их в вашем собственном
 > репозитории и откройте проблему (issue) или PR, добавив ссылку на раздел **Экосистема**
-> [`README.md`](README.md), чтобы сообщество могло обнаружить ваш проект.
+> [`README.md`](../README.md), чтобы сообщество могло обнаружить ваш проект.
 
 ## Контрольный список Pull Request
 
@@ -139,9 +139,9 @@ Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 Если у вас есть вопросы:
 
-1. Смотрите [docs/ARCHITECTURE.ru.md](docs/ARCHITECTURE.ru.md) для архитектуры
-2. Смотрите [docs/gpu.ru.md](docs/gpu.ru.md) для GPU документации
-3. Смотрите [docs/INSTALL.ru.md](docs/INSTALL.ru.md) для установки
+1. Смотрите [docs/ARCHITECTURE.md](ARCHITECTURE.md) для архитектуры
+2. Смотрите [docs/gpu.ru.md](gpu.ru.md) для GPU документации
+3. Смотрите [docs/INSTALL.ru.md](INSTALL.ru.md) для установки
 4. Откройте Issue на [GitHub](https://github.com/HenricHuntsman/DragonNova-LLM/issues)
 
 ---

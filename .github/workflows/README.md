@@ -49,32 +49,15 @@ This directory contains automated CI/CD workflows for the DragonNova-LLM project
 
 ---
 
-### 3. **gpu-tests.yml** 🚀
-**GPU Kernel Tests (SM120)**
+### 3. GPU Kernel Tests (SM120)
 
-- **Trigger**: Push to `main`, Pull Requests
-- **Runner**: `[self-hosted, gpu, sm120]` (requires setup)
-- **Graceful failure**: Marks as "continue on error" if no SM120 runner
-- **Build**: `make all` (CPU phase 1 needed for host-side tools)
-- **Tests** (11 kernels from 00-engine/spike-sm120):
-  - run.sh (smoke test)
-  - run-matmul.sh (SM120 matmul kernels)
-  - run-q8block.sh (Q8 block kernel)
-  - run-layers.sh (layer kernel)
-  - run-mlp.sh (MLP kernel)
-  - run-attn.sh (attention kernel)
-  - run-gqa.sh (grouped query attention)
-  - run-f32mat.sh (fp32 matmul)
-  - run-vadd.sh (vector add)
-  - run-layer.sh, run-real-layer.sh (real layer tests)
-- **Build**: `cd 00-engine/spike-sm120 && ./run-all.sh`
-- **Expected**: All 11 kernels must pass (marked PASS/FAIL)
-- **Verification**: Accuracy checks (rel error, abs error)
-- **Timeout**: 30 minutes
-- **Notes**:
-  - Requires self-hosted runner with NVIDIA GPU (SM120 Blackwell)
-  - Skips gracefully if runner unavailable
-  - Logs GPU info (name, compute capability, memory)
+Pull requests run Bash syntax checks on GitHub-hosted Linux. Pushes to main and manual dispatches on main also request a self-hosted runner with the labels `gpu` and `sm120`. The hardware job stays queued until a matching runner accepts it. The 30-minute timeout starts after dispatch to the runner.
+
+Use a dedicated runner with an SM120 GPU as the first visible device, the NVIDIA driver, GCC, CUDA headers and SM120-capable tools. The launchers look for Triton in the active Python environment or use `CUDA_HOME`. Override the bin and include directories with `TRITON_BIN` and `TRITON_INC`. The smoke test also needs cuobjdump.
+
+Set the repository variable `SM120_MODEL_PATH` to the absolute path of a local Qwen3-0.6B Q8_0 ASMBIN file outside the checkout. The workflow does not install drivers, packages or model weights.
+
+To run locally, set `MODEL` to the absolute weights path and run `bash 00-engine/spike-sm120/run-all.sh`. The suite checks eleven launcher exits and output markers, then exercises forward passes and generation. A reported error metric alone does not establish numerical parity. Inspect the kernel log for the actual measurements.
 
 ---
 
@@ -127,7 +110,7 @@ This directory contains automated CI/CD workflows for the DragonNova-LLM project
 |----------|---------|--------|---------|--------|
 | cpu-build-test | push/PR | Ubuntu 22.04, 24.04 | 20 min | ✓ Required |
 | os-boot-test | push/PR | ubuntu-latest | 15 min | ✓ Required |
-| gpu-tests | push/PR | self-hosted SM120 | 30 min | ⏭️ Optional (skips if unavailable) |
+| gpu-tests | push to main or manual on main, syntax only on PRs | self-hosted SM120 | 30 min | Requires a matching runner |
 | model-export-test | push only | ubuntu-latest | 20 min | ✓ Required |
 | release-draft | tag (v*.*) | ubuntu-latest | 30 min | 🏷️ On-demand |
 
@@ -239,7 +222,7 @@ nvidia-smi --query-gpu=compute_cap --format=csv,noheader
 ✓ **Fast-fail**: Concurrency groups prevent duplicate runs  
 ✓ **Caching**: Model caching reduces download time  
 ✓ **Multi-platform**: CPU tests on Ubuntu 22.04 and 24.04  
-✓ **Hardware agnostic**: GPU tests skip gracefully if no SM120  
+GPU hardware tests require an available SM120 runner.
 ✓ **Comprehensive**: Build + unit tests + integration tests + export validation  
 ✓ **Release-ready**: One-command distribution builds with checksums  
 

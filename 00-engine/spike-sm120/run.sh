@@ -5,9 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TRITON_BIN="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/bin"
-TRITON_INC="/home/lisa2029/DragonHub/DragonBridge/.venv-cuda/lib/python3.14/site-packages/triton/backends/nvidia/include"
-PTXAS="$TRITON_BIN/ptxas-blackwell"
+source ./toolchain.sh
 NVDIS="$TRITON_BIN/nvdisasm"
 
 echo "== [1/4] PTX -> cubin (sm_120) =="

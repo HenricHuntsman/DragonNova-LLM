@@ -9,9 +9,9 @@
 > Собственный форк DragonNova [`alesha-pro/llm.asm`](https://github.com/alesha-pro/llm.asm)
 > (MIT, автор оригинала признан). Та же философия нулевого раздутия — но ниже приведены ранее опубликованные результаты проекта; для сравнения необходимы одинаковые условия.
 
-Новичок? Прочитайте **[docs/ARCHITECTURE.ru.md](docs/ARCHITECTURE.ru.md)** (пошаговый разбор кода),
+Новичок? Прочитайте **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (пошаговый разбор кода),
 **[PROJECT.md](PROJECT.md)** (структура проекта), и документацию модулей:
-[cpu](docs/cpu.ru.md) · [os](docs/os.ru.md) · [gpu](docs/gpu.ru.md).
+[cpu](docs/cpu.md) · [os](docs/os.md) · [gpu](docs/gpu.ru.md).
 Смотрите **[ATTRIBUTION.md](ATTRIBUTION.md)** для точного разбора upstream vs DragonNova
 (какая часть — исходный код MIT и что добавил этот форк).
 

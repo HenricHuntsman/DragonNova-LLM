@@ -1,105 +1,68 @@
 name: GPU Kernel Tests (SM120)
-
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: gpu-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-
 jobs:
-  gpu-tests:
-    name: SM120 Kernel Tests
-    runs-on: [self-hosted, gpu, sm120]
-    timeout-minutes: 30
-    continue-on-error: true  # Mark workflow as "skipped" if no SM120 runner available
+  syntax:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          for script in 00-engine/spike-sm120/*.sh; do bash -n "$script"; done
 
-      - name: Check GPU availability
-        id: check-gpu
+  gpu-tests:
+    name: SM120 Kernel Tests
+    needs: syntax
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, gpu, sm120]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check local prerequisites
+        shell: bash
+        env:
+          MODEL_PATH: ${{ vars.SM120_MODEL_PATH }}
         run: |
-          if ! command -v nvidia-smi >/dev/null 2>&1; then
-            echo "skip=true" >> $GITHUB_OUTPUT
-            echo "⚠️  nvidia-smi not found; skipping GPU tests"
-            exit 0
-          fi
-          
+          set -euo pipefail
           nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader
-          
-          cc=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | sed 's/\.//')
-          if [[ "$cc" != "120" ]]; then
-            echo "skip=true" >> $GITHUB_OUTPUT
-            echo "⚠️  GPU compute capability is $cc; SM120 tests require SM120 (Blackwell)"
-            exit 0
-          fi
-          
-          echo "skip=false" >> $GITHUB_OUTPUT
-
-      - name: Skip if no SM120 GPU
-        if: steps.check-gpu.outputs.skip == 'true'
-        run: |
-          echo "Skipping GPU tests: SM120 runner not available or no SM120 GPU"
-          exit 0
-
-      - name: Install toolchain
-        if: steps.check-gpu.outputs.skip == 'false'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential python3-dev python3-numpy cuda-toolkit
-
-      - name: Build Phase 1 (CPU backend for host-side testing)
-        if: steps.check-gpu.outputs.skip == 'false'
-        run: make all
-        timeout-minutes: 10
-
-      - name: Run SM120 kernel tests (11/11 kernels)
-        if: steps.check-gpu.outputs.skip == 'false'
+          cc=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | sed -n '1p')
+          [[ "$cc" == 12.0 ]] || { echo "Expected an SM120 GPU"; exit 1; }
+          model=${MODEL_PATH:-${MODEL:-$GITHUB_WORKSPACE/models/qwen3-0.6b-q8_0.asmbin}}
+          [[ "$model" == /* && -s "$model" ]] || { echo "Set SM120_MODEL_PATH to a local absolute model path"; exit 1; }
+          echo "MODEL=$model" >> "$GITHUB_ENV"
+          cd 00-engine/spike-sm120
+          source ./toolchain.sh
+          test -x "$TRITON_BIN/cuobjdump"
+          command -v gcc
+      - name: Run kernels and generation
         working-directory: 00-engine/spike-sm120
+        shell: bash
         run: |
-          mkdir -p /tmp/dragon_spike_logs
-          ./run-all.sh 2>&1 | tee /tmp/dragon_spike_logs/kernel-tests.log
-        timeout-minutes: 20
-
-      - name: Verify all kernels passed
-        if: steps.check-gpu.outputs.skip == 'false'
-        run: |
-          if [ -f /tmp/dragon_spike_logs/kernel-tests.log ]; then
-            passes=$(grep -c "PASS" /tmp/dragon_spike_logs/kernel-tests.log || echo 0)
-            fails=$(grep -c "FAIL" /tmp/dragon_spike_logs/kernel-tests.log || echo 0)
-            echo "✓ Kernel test results:"
-            echo "  Passes: $passes"
-            echo "  Fails: $fails"
-            
-            if [ "$fails" -gt 0 ]; then
-              echo "❌ Some kernels failed!"
-              cat /tmp/dragon_spike_logs/kernel-tests.log
-              exit 1
-            fi
-          fi
-
-      - name: Upload GPU kernel test logs
-        if: always() && steps.check-gpu.outputs.skip == 'false'
+          set -euo pipefail
+          log="$RUNNER_TEMP/sm120-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log"
+          ./run-all.sh 2>&1 | tee "$log"
+          grep -Fxq 'SM120 suite completed: 11 kernel checks and forward/generation stages' "$log"
+      - name: Upload kernel log
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: gpu-kernel-logs
-          path: /tmp/dragon_spike_logs/
-          if-no-files-found: ignore
-
-      - name: Report GPU test results
+          path: ${{ runner.temp }}/sm120-${{ github.run_id }}-${{ github.run_attempt }}.log
+          if-no-files-found: warn
+      - name: Report actual job status
         if: always()
-        run: |
-          if [ "${{ steps.check-gpu.outputs.skip }}" == "true" ]; then
-            echo "## GPU Kernel Tests (SM120)"
-            echo "⏭️  **SKIPPED** — SM120 runner not available"
-          else
-            echo "## GPU Kernel Tests (SM120)"
-            echo "✓ **11/11 kernels tested**"
-            echo "- Matmul, Q8 block, layers, MLP, attention, GQA, F32 matmul, etc."
-          fi
+        run: echo "SM120 hardware job • ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
