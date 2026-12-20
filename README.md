@@ -16,7 +16,9 @@ See **[ATTRIBUTION.md](ATTRIBUTION.md)** for the exact upstream-vs-DragonNova fi
 
 ---
 
-## Our machine (the real target)
+## Recorded reference machine (historical test environment)
+
+The configuration below records an earlier test environment, not necessarily the current workstation configuration. Compare results using the exact software versions and hardware recorded for each run.
 
 | Component | Detected |
 |---|---|
