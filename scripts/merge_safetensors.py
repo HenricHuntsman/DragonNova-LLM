@@ -19,6 +19,63 @@ import sys
 import tempfile
 
 CHUNK = 1 << 24
+MAX_HEADER = 100_000_000
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def read_shard(path):
+    if not stat.S_ISREG(os.stat(path).st_mode):
+        raise ValueError(f"input shard must be a regular file: {path}")
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        raw = f.read(8)
+        if len(raw) != 8:
+            raise ValueError(f"truncated shard: {path}")
+        (n,) = struct.unpack("<Q", raw)
+        if n > size - 8:
+            raise ValueError(f"truncated shard: {path}")
+        if not 0 < n <= MAX_HEADER:
+            raise ValueError(f"invalid header size: {path}")
+        header = json.loads(f.read(n), object_pairs_hook=unique_object)
+    if not isinstance(header, dict):
+        raise ValueError(f"invalid shard header: {path}")
+    data_size = size - 8 - n
+    ranges = []
+    tensors = []
+    for name, meta in header.items():
+        if name == "__metadata__":
+            continue
+        if not isinstance(meta, dict):
+            raise ValueError(f"invalid tensor metadata: {name}")
+        dtype, shape, offsets = (meta.get(k) for k in ("dtype", "shape", "data_offsets"))
+        if (not isinstance(dtype, str) or not dtype or not isinstance(shape, list)
+                or not all(type(v) is int and v >= 0 for v in shape)
+                or not isinstance(offsets, list) or len(offsets) != 2
+                or not all(type(v) is int and v >= 0 for v in offsets)):
+            raise ValueError(f"invalid tensor metadata: {name}")
+        start, end = offsets
+        if start > end:
+            raise ValueError(f"reversed tensor offsets: {name}")
+        if end > data_size:
+            raise ValueError(f"truncated shard: {path}")
+        ranges.append((start, end))
+        tensors.append((name, meta, path, 8 + n))
+    cursor = 0
+    for start, end in sorted(ranges):
+        if start != cursor:
+            raise ValueError(f"overlapping or non-contiguous tensor data: {path}")
+        cursor = end
+    if cursor != data_size:
+        raise ValueError(f"unreferenced tensor data: {path}")
+    return tensors
 
 
 def main() -> int:
@@ -52,13 +109,14 @@ def main() -> int:
     target = os.path.join(out_dir, name)
 
     tensors = []  # (name, meta, shard_path, shard_data_base)
+    seen = set()
     for path in shards:
-        with open(path, "rb") as f:
-            (n,) = struct.unpack("<Q", f.read(8))
-            header = json.loads(f.read(n))
-        for name, meta in header.items():
-            if name != "__metadata__":
-                tensors.append((name, meta, path, 8 + n))
+        for tensor in read_shard(path):
+            name = tensor[0]
+            if name in seen:
+                raise ValueError(f"duplicate tensor across shards: {name}")
+            seen.add(name)
+            tensors.append(tensor)
 
     out_header, off = {}, 0
     for name, meta, _, _ in tensors:
@@ -70,6 +128,8 @@ def main() -> int:
         }
         off += end - start
     hb = json.dumps(out_header).encode()
+    if len(hb) + (-len(hb) % 8) > MAX_HEADER:
+        raise ValueError("merged header exceeds size limit")
     hb += b" " * ((8 - len(hb) % 8) % 8)
 
     with tempfile.TemporaryDirectory(dir=out_dir) as tmp_dir:
@@ -98,4 +158,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, EOFError) as exc:
+        print(f"merge failed: {exc}", file=sys.stderr)
+        sys.exit(1)

@@ -34,6 +34,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             nasm binutils file python3-numpy
 
+      - name: Model-independent host regressions
+        run: |
+          python3 scripts/test_merge_safetensors.py
+          python3 scripts/test_os_status_client.py
+          python3 scripts/test_qwen3_8b_geometry.py
+
       - name: Build all phases (make all)
         run: make all
         timeout-minutes: 10
@@ -52,26 +58,19 @@ jobs:
       - name: Kernel unit tests (Q4 quantization)
         run: make test-q4
 
-      - name: Quick inference test (5 tokens)
+      - name: Check optional inference model
+        id: model
         run: |
-          MODEL_SIZE=qwen3-0.6b
-          QUANT=q8_0
-          MODEL=models/${MODEL_SIZE}-${QUANT}.asmbin
-          
-          # Skip if model not available; CI fetches models in separate job
-          if [ ! -f "$MODEL" ]; then
-            echo "Model $MODEL not cached; skipping inference test"
-            exit 0
+          if [ -s models/qwen3-0.6b-q8_0.asmbin ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
           fi
-          
-          timeout 10 ./build/asm-llm -m "$MODEL" -n 5 -t 1 -p "Hello" --raw || {
-            ec=$?
-            if [ $ec -eq 124 ]; then
-              echo "Inference test timeout (expected if no model cached)"
-              exit 0
-            fi
-            exit $ec
-          }
+
+      - name: Quick inference test (5 tokens)
+        id: inference
+        if: steps.model.outputs.available == 'true'
+        run: timeout 30 ./build/asm-llm -m models/qwen3-0.6b-q8_0.asmbin -n 5 -t 1 -p "Hello" --raw
 
       - name: Build Phase 6 (06-zero-app-os, pure NASM)
         run: |
@@ -104,7 +103,9 @@ jobs:
       - name: Report test summary
         if: always()
         run: |
-          echo "## CPU Build & Test Summary"
-          echo "- **OS**: ${{ matrix.os }}"
-          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED' || echo 'FAILED')"
-          echo "- **Artifacts**: CPU kernels built and unit tests passed"
+          {
+            echo "## CPU Build & Test Summary"
+            echo "- **OS**: ${{ matrix.os }}"
+            echo "- **Job status**: ${{ job.status }}"
+            echo "- **Optional inference**: ${{ steps.inference.outcome || 'not run' }}"
+          } >> "$GITHUB_STEP_SUMMARY"

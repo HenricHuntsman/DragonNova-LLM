@@ -2,6 +2,8 @@
 
 DragonNova-LLM explores local inference in x86-64 assembly, from CPU execution to experimental GPU kernels. Start with the [verification notes](VERIFICATION.md) for test conditions and recorded results.
 
+**2027 readiness:** [audit, local test results, reproducible checks and release gates](docs/2027-READINESS.md). This remains an experimental research project; fresh native and SM120 validation are required before release.
+
 🌍 **Language Support:**
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [All Languages](docs/LANGUAGES.md) | 📊 [Community Multilingual Initiative](https://github.com/HenricHuntsman/DragonNova-LLM/issues/1)
 

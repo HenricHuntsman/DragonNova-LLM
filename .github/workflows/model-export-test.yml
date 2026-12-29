@@ -3,6 +3,7 @@ name: Model Export Test
 on:
   push:
     branches: [main]
+  pull_request:
 
 concurrency:
   group: model-export-${{ github.workflow }}-${{ github.ref }}
@@ -31,6 +32,7 @@ jobs:
 
       - name: Run export tests
         run: |
+          set -euo pipefail
           mkdir -p build/export-logs
           
           echo "=== Testing export on fabricated model (Qwen3-8B geometry) ==="
@@ -40,24 +42,21 @@ jobs:
           python3 scripts/test_export.py --work build/export-test --engine build/asm-llm \
             2>&1 | tee build/export-logs/export-test.log
 
-      - name: Verify .asmbin format
+      - name: Verify .asmbin artifact
         run: |
-          if [ -f build/export-test/model.asmbin ]; then
-            echo "✓ Export produced .asmbin file"
-            ls -lh build/export-test/model.asmbin
-            file build/export-test/model.asmbin || true
-          else
-            echo "⚠️  Warning: .asmbin file not found after export"
-          fi
+          test -s build/export-test/new-fp16.asmbin
+          ls -lh build/export-test/new-fp16.asmbin
 
       - name: Run pretokenization tests
         run: |
+          set -euo pipefail
           echo "=== Testing pretokenization ==="
           python3 scripts/test_pretok.py build/asm-llm \
             2>&1 | tee build/export-logs/pretok-test.log
 
       - name: Run long prompt tests
         run: |
+          set -euo pipefail
           echo "=== Testing long prompts (> 8192 tokens) ==="
           python3 scripts/test_long_prompt.py build/asm-llm \
             2>&1 | tee build/export-logs/long-prompt-test.log
@@ -73,16 +72,8 @@ jobs:
       - name: Report export test results
         if: always()
         run: |
-          echo "## Model Export Test Summary"
-          echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED ✓' || echo 'FAILED ✗')"
-          echo ""
-          echo "### Tests Run"
-          echo "- Qwen3-8B geometry validation"
-          echo "- Export: single file vs shards"
-          echo "- Pretokenization (reference vs BPE)"
-          echo "- Long prompt handling (up to 8192 tokens)"
-          echo ""
-          echo "### Output Format"
-          echo "- Format: .asmbin (compact, 64-byte aligned, mmap-able)"
-          echo "- Weights: Per-row Q8_0 (block size=32, int8 symmetric)"
-          echo "- Scales: v2 with fp16 scale dtype"
+          {
+            echo "## Model Export Test Summary"
+            echo "- **Job status**: ${{ job.status }}"
+            echo "- See individual steps and uploaded logs for actual test outcomes."
+          } >> "$GITHUB_STEP_SUMMARY"
