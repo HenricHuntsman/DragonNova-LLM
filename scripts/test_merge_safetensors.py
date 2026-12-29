@@ -81,6 +81,52 @@ class MergeSafetensorsTests(unittest.TestCase):
                 self.assertEqual(merged[8 + length:], b"abc")
                 self.assertEqual(output.stat().st_mode & 0o777, expected_mode)
 
+    def test_duplicate_tensor_preserves_existing_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second, output = (Path(tmp) / name for name in ("a", "b", "out"))
+            make_shard(first, "x", b"abc")
+            make_shard(second, "x", b"de")
+            output.write_bytes(b"previous")
+            result = subprocess.run([sys.executable, SCRIPT, output, first, second],
+                                    capture_output=True, text=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate tensor", result.stderr)
+            self.assertEqual(output.read_bytes(), b"previous")
+            self.assertEqual(set(Path(tmp).iterdir()), {first, second, output})
+
+    def test_malformed_shards_do_not_publish_output(self):
+        entry = '{"dtype":"U8","shape":[3],"data_offsets":[0,3]}'
+        variants = {
+            "duplicate key": ('{"x":'+entry+',"x":'+entry+'}', b"abc"),
+            "overlap": ('{"x":'+entry+',"y":'+entry+'}', b"abc"),
+            "gap": ('{"x":{"dtype":"U8","shape":[2],"data_offsets":[1,3]}}', b"abc"),
+            "negative": ('{"x":{"dtype":"U8","shape":[3],"data_offsets":[-1,2]}}', b"abc"),
+            "reversed": ('{"x":{"dtype":"U8","shape":[3],"data_offsets":[3,0]}}', b"abc"),
+            "trailing": ('{"x":'+entry+'}', b"abcd"),
+            "boolean offset": ('{"x":{"dtype":"U8","shape":[3],"data_offsets":[false,3]}}', b"abc"),
+            "not an object": ("[]", b""),
+        }
+        for label, (header, payload) in variants.items():
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                shard, output = (Path(tmp) / name for name in ("shard", "out"))
+                raw = header.encode()
+                raw += b" " * (-len(raw) % 8)
+                shard.write_bytes(struct.pack("<Q",len(raw)) + raw + payload)
+                result = subprocess.run([sys.executable, SCRIPT, output, shard],
+                                        capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0, label)
+                self.assertFalse(output.exists())
+                self.assertEqual(set(Path(tmp).iterdir()), {shard})
+
+    def test_oversized_declared_header_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shard, output = (Path(tmp) / name for name in ("shard", "out"))
+            shard.write_bytes(struct.pack("<Q", 1 << 63))
+            result = subprocess.run([sys.executable, SCRIPT, output, shard],
+                                    capture_output=True, text=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(output.exists())
+
     def test_replaces_distinct_output_through_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             shard, target, output = (Path(tmp) / name for name in ("shard", "target", "out"))

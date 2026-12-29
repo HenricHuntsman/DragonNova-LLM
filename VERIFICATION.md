@@ -1,5 +1,9 @@
 # DragonNova-LLM verification
 
+## 29 December 2026
+
+See the [2027 readiness review](docs/2027-READINESS.md) for the pinned baseline, locally executed host tests, historical GitHub workflow outcomes, and still-pending native and hardware checks.
+
 ## 20 December 2026
 
 At commit `6d05707a`, [CI](https://github.com/HenricHuntsman/DragonNova-LLM/actions/runs/50546863768), [CPU tests](https://github.com/HenricHuntsman/DragonNova-LLM/actions/runs/50546863682), [model export](https://github.com/HenricHuntsman/DragonNova-LLM/actions/runs/50546863757), [CodeQL](https://github.com/HenricHuntsman/DragonNova-LLM/actions/runs/50546863742) and [QEMU boot and generation](https://github.com/HenricHuntsman/DragonNova-LLM/actions/runs/50546863717) passed.
