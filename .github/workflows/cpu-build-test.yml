@@ -108,3 +108,58 @@ jobs:
           echo "- **OS**: ${{ matrix.os }}"
           echo "- **Status**: $([ $? -eq 0 ] && echo 'PASSED' || echo 'FAILED')"
           echo "- **Artifacts**: CPU kernels built and unit tests passed"
+
+  deploy-dev:
+    needs: build-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    environment:
+      name: dev
+      url: ${{ steps.upload.outputs.artifact-url }}
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download tested CPU binaries
+        uses: actions/download-artifact@v7
+        with:
+          name: build-artifacts-Ubuntu 24.04
+          path: incoming
+
+      - name: Package verified binaries
+        run: |
+          set -euo pipefail
+
+          mkdir -p candidate/bin candidate/boot
+
+          install -m 0755 incoming/build/asm-llm candidate/bin/
+          install -m 0755 incoming/build/asm-gpt-train candidate/bin/
+
+          install -m 0644 incoming/build/asm-llm-os.elf candidate/boot/
+
+          install -m 0644 incoming/06-zero-app-os/build/zero-app-os.elf candidate/boot/
+
+          printf '%s\n' "$GITHUB_SHA" > candidate/SOURCE_COMMIT
+
+          cp LICENSE candidate/
+
+          tar -C candidate -czf dragonnova-dev.tar.gz .
+          sha256sum dragonnova-dev.tar.gz > SHA256SUMS
+
+      - name: Publish development candidate
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: dragonnova-dev-${{ github.sha }}
+          path: |
+            dragonnova-dev.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
